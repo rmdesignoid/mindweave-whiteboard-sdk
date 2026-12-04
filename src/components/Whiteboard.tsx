@@ -406,6 +406,7 @@ export function Whiteboard({
     mode: 'pan' | 'move' | 'resize' | 'draw' | 'marquee' | 'arrow-create' | 'arrow-handle';
     resizeDir?: 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se';
     arrowHandle?: 'start' | 'end' | 'curve';
+    arrowHandleGrabOffset?: Point2D;
     origArrowData?: WhiteboardArrowData;
     liveArrowData?: WhiteboardArrowData;
     hasConnectedArrows?: boolean;
@@ -2175,10 +2176,18 @@ export function Whiteboard({
     item: WhiteboardItemRecord,
     handle: 'start' | 'end' | 'curve'
   ) => {
-    if (!canEdit || !item.arrowData || tool === 'hand' || tool === 'pencil' || spacePressed) return;
+    const canvas = canvasRef.current;
+    if (!canvas || !canEdit || !item.arrowData || tool === 'hand' || tool === 'pencil' || spacePressed) return;
     e.stopPropagation();
 
-    const { start, end } = resolveArrowEndpoints(item.arrowData, itemsRef.current);
+    const { start, end, mid } = computeArrowGeometry(item.arrowData, itemsRef.current);
+    const anchor = handle === 'start' ? start : handle === 'end' ? end : mid;
+    const rect = canvas.getBoundingClientRect();
+    const { x, y, zoom } = viewportRef.current;
+    const arrowHandleGrabOffset = {
+      x: anchor.x - (e.clientX - rect.left - x) / zoom,
+      y: anchor.y - (e.clientY - rect.top - y) / zoom,
+    };
     const normalized: WhiteboardArrowData = {
       ...item.arrowData,
       startX: start.x,
@@ -2195,6 +2204,7 @@ export function Whiteboard({
     dragRef.current = {
       mode: 'arrow-handle',
       arrowHandle: handle,
+      arrowHandleGrabOffset,
       itemId: item.id,
       origArrowData: normalized,
       liveArrowData: { ...normalized },
@@ -2457,21 +2467,22 @@ export function Whiteboard({
       return;
     }
 
-    if (drag.mode === 'arrow-handle' && drag.itemId && drag.liveArrowData && drag.arrowHandle) {
+    if (drag.mode === 'arrow-handle' && drag.itemId && drag.liveArrowData && drag.arrowHandle && drag.arrowHandleGrabOffset) {
+      if (e.pointerId !== drag.pointerId) return;
       const dxH = e.clientX - drag.startClientX;
       const dyH = e.clientY - drag.startClientY;
-      if (!drag.moved && Math.hypot(dxH, dyH) > 2) {
-        drag.moved = true;
-      }
-      const pageItems = getItemsForPage(activePageIdRef.current);
+      if (!drag.moved && Math.hypot(dxH, dyH) <= 2) return;
+      drag.moved = true;
+
+      const dragPoint = {
+        x: worldX + drag.arrowHandleGrabOffset.x,
+        y: worldY + drag.arrowHandleGrabOffset.y,
+      };
       const current = drag.liveArrowData;
 
       if (drag.arrowHandle === 'curve') {
         const { start, end } = resolveArrowEndpoints(current, itemsRef.current);
-        const { curveType, curveOffset } = projectMidpointToCurveOffset(start, end, {
-          x: worldX,
-          y: worldY,
-        });
+        const { curveType, curveOffset } = projectMidpointToCurveOffset(start, end, dragPoint);
         drag.liveArrowData = {
           ...current,
           curveType,
@@ -2480,10 +2491,14 @@ export function Whiteboard({
       } else {
         const snap = e.altKey
           ? null
-          : findNearestSnapAnchor({ x: worldX, y: worldY }, pageItems, viewportRef.current.zoom);
+          : findNearestSnapAnchor(
+              dragPoint,
+              getItemsForPage(activePageIdRef.current),
+              viewportRef.current.zoom
+            );
         const pt = snap
           ? { x: snap.x, y: snap.y }
-          : { x: Math.round(worldX * 10) / 10, y: Math.round(worldY * 10) / 10 };
+          : { x: Math.round(dragPoint.x * 10) / 10, y: Math.round(dragPoint.y * 10) / 10 };
         setArrowHoverSnap(snap);
         if (drag.arrowHandle === 'start') {
           drag.liveArrowData = {
@@ -4246,7 +4261,7 @@ export function Whiteboard({
                         style={{
                           transform: `translate3d(${geom.start.x}px, ${geom.start.y}px, 0) translate(-50%, -50%) scale(${invScale})`,
                         }}
-                        className={`pointer-events-auto absolute left-0 top-0 size-4 cursor-grab rounded-full border-2 border-white shadow-md transition-transform hover:scale-125 active:cursor-grabbing ${
+                        className={`pointer-events-auto absolute left-0 top-0 size-4 cursor-grab rounded-full border-2 border-white shadow-md active:cursor-grabbing ${
                           effArrow.startBinding ? 'bg-emerald-500' : 'bg-indigo-600'
                         }`}
                       />
@@ -4281,7 +4296,7 @@ export function Whiteboard({
                         style={{
                           transform: `translate3d(${geom.mid.x}px, ${geom.mid.y}px, 0) translate(-50%, -50%) scale(${invScale})`,
                         }}
-                        className="pointer-events-auto absolute left-0 top-0 size-3.5 cursor-move rounded-full border-2 border-indigo-600 bg-white shadow-md transition-transform hover:scale-125"
+                        className="pointer-events-auto absolute left-0 top-0 size-3.5 cursor-move rounded-full border-2 border-indigo-600 bg-white shadow-md"
                       />
 
                       {/* End Endpoint Handle */}
@@ -4297,7 +4312,7 @@ export function Whiteboard({
                         style={{
                           transform: `translate3d(${geom.end.x}px, ${geom.end.y}px, 0) translate(-50%, -50%) scale(${invScale})`,
                         }}
-                        className={`pointer-events-auto absolute left-0 top-0 size-4 cursor-grab rounded-full border-2 border-white shadow-md transition-transform hover:scale-125 active:cursor-grabbing ${
+                        className={`pointer-events-auto absolute left-0 top-0 size-4 cursor-grab rounded-full border-2 border-white shadow-md active:cursor-grabbing ${
                           effArrow.endBinding ? 'bg-emerald-500' : 'bg-indigo-600'
                         }`}
                       />

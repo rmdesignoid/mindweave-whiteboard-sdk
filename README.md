@@ -16,7 +16,7 @@ npm pack
 No aplicativo consumidor, instale o arquivo gerado pelo comando anterior.
 
 ```sh
-npm install /caminho/para/mindweave-whiteboard-sdk-0.1.0.tgz
+npm install /caminho/para/mindweave-whiteboard-sdk-0.1.1.tgz
 ```
 
 ## Incorporar o editor
@@ -59,7 +59,7 @@ export function Board({
 Na pasta `examples/react-consumer`, instale o pacote gerado na raiz do SDK.
 
 ```sh
-npm install --no-save --package-lock=false ../../mindweave-whiteboard-sdk-0.1.0.tgz
+npm install --no-save --package-lock=false ../../mindweave-whiteboard-sdk-0.1.1.tgz
 npm run build
 npm run dev
 ```
