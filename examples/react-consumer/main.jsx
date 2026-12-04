@@ -24,6 +24,7 @@ function TestBoard({ id, title, readOnly = false }) {
       <div style={{ height: 480, border: '1px solid #a8a8a8' }}>
         <Whiteboard
           key={readOnly ? 'read-only' : 'editing'}
+          title={title}
           initialDocument={documentRef.current}
           readOnly={readOnly}
           onChange={saveDocument}
