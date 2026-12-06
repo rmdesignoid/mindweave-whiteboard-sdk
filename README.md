@@ -16,7 +16,7 @@ npm pack
 No aplicativo consumidor, instale o arquivo gerado pelo comando anterior.
 
 ```sh
-npm install /caminho/para/mindweave-whiteboard-sdk-0.2.0.tgz
+npm install /caminho/para/mindweave-whiteboard-sdk-0.2.1.tgz
 ```
 
 ## Incorporar o editor
@@ -56,7 +56,7 @@ export function Board({
 
 ## SVGs animados e GIPHY
 
-Os SVGs animados ficam na categoria **Animated SVGs** em **Stickers & GIFs**. Eles vêm no pacote e respeitam a preferência de movimento reduzido.
+Os stickers animados ficam na aba **Animated** em **Stickers & GIFs**. Eles vêm no pacote e respeitam a preferência de movimento reduzido.
 
 Para ativar GIPHY, configure a chave **Web** e a URL da imagem oficial de atribuição. Crie o objeto uma vez, fora do render, ou mantenha-o estável. O navegador consulta o GIPHY diretamente e a chave Web fica visível no navegador. O documento do quadro salva o ID do GIF e busca as mídias novamente ao exibi-lo. [Requisitos de integração do GIPHY](https://developers.giphy.com/docs/api/)
 
@@ -85,7 +85,7 @@ Sem `media.giphy`, o SDK aceita GIFs por URL e o callback `media.searchGifs` par
 Na pasta `examples/react-consumer`, instale o pacote gerado na raiz do SDK.
 
 ```sh
-npm install --no-save --package-lock=false ../../mindweave-whiteboard-sdk-0.2.0.tgz
+npm install --no-save --package-lock=false ../../mindweave-whiteboard-sdk-0.2.1.tgz
 npm run build
 npm run dev
 ```

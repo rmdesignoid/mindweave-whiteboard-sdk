@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Film, Globe, Loader2, RefreshCw, Search, Smile, X } from 'lucide-react';
+import { Film, Globe, Loader2, RefreshCw, Search, Smile, Sparkles, X } from 'lucide-react';
 import type { WhiteboardMediaServices } from '../types/whiteboard.js';
 import type { CanvasThemePreset } from '../lib/canvasThemes.js';
 import {
@@ -44,12 +44,14 @@ interface WhiteboardMediaPickerProps {
   }) => void;
 }
 
-type MediaTab = 'local' | 'online' | 'gifs';
+type MediaTab = 'local' | 'animated' | 'online' | 'gifs';
+type LocalStickerCategory = Exclude<StickerCategory, 'animated'> | 'all';
 export type OnlineStickerCategory = 'all' | 'emoji' | 'workshop' | 'icons';
 
-const LOCAL_CATEGORIES: ReadonlyArray<{ id: StickerCategory | 'all'; label: string }> = [
+const ANIMATED_STICKERS = WHITEBOARD_STICKERS.filter((sticker) => sticker.category === 'animated');
+
+const LOCAL_CATEGORIES: ReadonlyArray<{ id: LocalStickerCategory; label: string }> = [
   { id: 'all', label: 'All' },
-  { id: 'animated', label: 'Animated SVGs' },
   { id: 'reactions', label: 'Reactions' },
   { id: 'planning', label: 'Planning' },
   { id: 'workshop', label: 'Workshop' },
@@ -109,7 +111,7 @@ export function WhiteboardMediaPicker({
   const [tab, setTab] = useState<MediaTab>('local');
 
   // Local stickers state
-  const [localCategory, setLocalCategory] = useState<StickerCategory | 'all'>('all');
+  const [localCategory, setLocalCategory] = useState<LocalStickerCategory>('all');
   const [localQuery, setLocalQuery] = useState('');
 
   // Online SVG stickers state (Iconify)
@@ -140,11 +142,12 @@ export function WhiteboardMediaPicker({
   const filteredLocalStickers = useMemo(() => {
     const q = localQuery.trim().toLowerCase();
     return WHITEBOARD_STICKERS.filter((s) => {
-      if (localCategory !== 'all' && s.category !== localCategory) return false;
+      if (s.category === 'animated' || (localCategory !== 'all' && s.category !== localCategory)) return false;
       if (!q) return true;
       return s.label.toLowerCase().includes(q) || s.category.toLowerCase().includes(q);
     });
   }, [localCategory, localQuery]);
+  const visibleLocalStickers = tab === 'animated' ? ANIMATED_STICKERS : filteredLocalStickers;
 
   // Fetch online SVG stickers when Online tab is active
   useEffect(() => {
@@ -271,12 +274,12 @@ export function WhiteboardMediaPicker({
         </button>
       </div>
 
-      {/* Primary 3-Tab Segmented Switch */}
-      <div className={`grid ${searchStickers ? 'grid-cols-3' : 'grid-cols-2'} gap-1 rounded-xl border p-1 ${themePreset.subSurfaceClass}`}>
+      <div className={`flex flex-wrap gap-1 rounded-xl border p-1 ${themePreset.subSurfaceClass}`}>
         <button
           type="button"
           onClick={() => setTab('local')}
-          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+          aria-pressed={tab === 'local'}
+          className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
             tab === 'local'
               ? themePreset.activeClass
               : `${themePreset.mutedTextClass} ${themePreset.hoverClass}`
@@ -285,24 +288,37 @@ export function WhiteboardMediaPicker({
           <Smile className="size-3.5 shrink-0" />
           <span>Stickers</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setTab('animated')}
+          aria-pressed={tab === 'animated'}
+          className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            tab === 'animated' ? themePreset.activeClass : `${themePreset.mutedTextClass} ${themePreset.hoverClass}`
+          }`}
+        >
+          <Sparkles className="size-3.5 shrink-0" />
+          <span>Animated</span>
+        </button>
         {searchStickers && (
           <button
             type="button"
             onClick={() => setTab('online')}
-            className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            aria-pressed={tab === 'online'}
+            className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
               tab === 'online'
                 ? themePreset.activeClass
                 : `${themePreset.mutedTextClass} ${themePreset.hoverClass}`
             }`}
           >
             <Globe className="size-3.5 shrink-0" />
-            <span>SVG Online</span>
+            <span>Online</span>
           </button>
         )}
         <button
           type="button"
           onClick={() => setTab('gifs')}
-          className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+          aria-pressed={tab === 'gifs'}
+          className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
             tab === 'gifs'
               ? themePreset.activeClass
               : `${themePreset.mutedTextClass} ${themePreset.hoverClass}`
@@ -313,53 +329,57 @@ export function WhiteboardMediaPicker({
         </button>
       </div>
 
-      {/* TAB 1: LOCAL DIE-CUT STICKERS */}
-      {tab === 'local' && (
+      {(tab === 'local' || tab === 'animated') && (
         <div className="space-y-2.5">
-          <div className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 ${themePreset.inputClass}`}>
-            <Search className={`size-3.5 shrink-0 ${themePreset.mutedTextClass}`} />
-            <input
-              type="text"
-              value={localQuery}
-              onChange={(e) => setLocalQuery(e.target.value)}
-              placeholder="Filter stickers…"
-              className="min-w-0 flex-1 bg-transparent text-xs focus:outline-none select-text"
-            />
-            {localQuery && (
-              <button
-                type="button"
-                onClick={() => setLocalQuery('')}
-                className={`cursor-pointer ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
-              >
-                <X className="size-3" />
-              </button>
-            )}
-          </div>
+          {tab === 'local' && (
+            <>
+              <div className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 ${themePreset.inputClass}`}>
+                <Search className={`size-3.5 shrink-0 ${themePreset.mutedTextClass}`} />
+                <input
+                  type="text"
+                  value={localQuery}
+                  onChange={(e) => setLocalQuery(e.target.value)}
+                  placeholder="Filter stickers…"
+                  className="min-w-0 flex-1 bg-transparent text-xs focus:outline-none select-text"
+                />
+                {localQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setLocalQuery('')}
+                    className={`cursor-pointer ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </div>
 
-          <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-            {LOCAL_CATEGORIES.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setLocalCategory(cat.id)}
-                className={`shrink-0 cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                  localCategory === cat.id
-                    ? themePreset.activeClass
-                    : `${themePreset.mutedTextClass} ${themePreset.hoverClass}`
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
+              <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                {LOCAL_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setLocalCategory(cat.id)}
+                    className={`shrink-0 cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                      localCategory === cat.id
+                        ? themePreset.activeClass
+                        : `${themePreset.mutedTextClass} ${themePreset.hoverClass}`
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
 
-          {filteredLocalStickers.length === 0 ? (
+            </>
+          )}
+
+          {visibleLocalStickers.length === 0 ? (
             <p className={`py-8 text-center text-xs ${themePreset.mutedTextClass}`}>
-              No local stickers match “{localQuery}”. Try SVG Online for thousands more.
+              No stickers match “{localQuery}”.
             </p>
           ) : (
             <div className="grid max-h-64 grid-cols-3 gap-2 overflow-y-auto p-0.5">
-              {filteredLocalStickers.map((sticker) => (
+              {visibleLocalStickers.map((sticker) => (
                 <button
                   key={sticker.id}
                   type="button"
