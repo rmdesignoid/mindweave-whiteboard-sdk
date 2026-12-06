@@ -132,8 +132,24 @@
   flex-shrink: 0;
 }
 
-@container mw-whiteboard (width < 740px) {
-  .mw-whiteboard-zoom {
+.mw-whiteboard-elements-panel,
+.mw-whiteboard-tool-popover {
+  max-width: calc(100% - 2rem);
+  max-height: min(480px, calc(100% - 6rem));
+}
+
+.mw-whiteboard-tool-popover {
+  overflow-y: auto;
+}
+
+@container mw-whiteboard (width < 840px) {
+  .mw-whiteboard-zoom,
+  .mw-whiteboard-elements-toggle {
     bottom: 4.5rem;
+  }
+
+  .mw-whiteboard-elements-panel {
+    bottom: 7.5rem;
+    max-height: min(480px, calc(100% - 8.5rem));
   }
 }

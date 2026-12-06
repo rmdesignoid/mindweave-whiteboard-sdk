@@ -2,7 +2,7 @@
 
 Editor de whiteboard incorporável para aplicações React 19. Inclui páginas, desenho livre, conectores, formas, texto, notas, mídia, widgets, camadas, busca e histórico de edição. O aplicativo que incorpora o editor fornece a identidade, a persistência e a autorização.
 
-Extraído do [whiteboard do MindWave](https://github.com/rmdesignoid/MindWave/tree/cf3378b95105720c3429f457277fe0bbd716612e) no commit `cf3378b`.
+Extraído do [whiteboard do MindWave](https://github.com/rmdesignoid/MindWave/tree/cf3378b95105720c3429f457277fe0bbd716612e) no commit `cf3378b`. Temas e controles de busca e painéis sincronizados até [`0433c44`](https://github.com/rmdesignoid/MindWave/commit/0433c44988688ac66c831e7f625bc872d1ceb072).
 
 ## Gerar e instalar o pacote
 
@@ -16,7 +16,7 @@ npm pack
 No aplicativo consumidor, instale o arquivo gerado pelo comando anterior.
 
 ```sh
-npm install /caminho/para/mindweave-whiteboard-sdk-0.1.1.tgz
+npm install /caminho/para/mindweave-whiteboard-sdk-0.1.2.tgz
 ```
 
 ## Incorporar o editor
@@ -59,7 +59,7 @@ export function Board({
 Na pasta `examples/react-consumer`, instale o pacote gerado na raiz do SDK.
 
 ```sh
-npm install --no-save --package-lock=false ../../mindweave-whiteboard-sdk-0.1.1.tgz
+npm install --no-save --package-lock=false ../../mindweave-whiteboard-sdk-0.1.2.tgz
 npm run build
 npm run dev
 ```

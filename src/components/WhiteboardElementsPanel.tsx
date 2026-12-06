@@ -239,7 +239,7 @@ export function WhiteboardElementsPanel({
           transition={{ duration: 0.16 }}
           onPointerDown={(e) => e.stopPropagation()}
           aria-label="Board elements and layers"
-          className={`absolute bottom-[68px] right-4 z-30 flex max-h-[min(64vh,480px)] w-72 flex-col overflow-hidden rounded-2xl border backdrop-blur-xl ${themePreset.popoverClass}`}
+          className={`mw-whiteboard-elements-panel absolute bottom-[68px] right-4 z-[50] flex w-72 flex-col overflow-hidden rounded-2xl border backdrop-blur-xl ${themePreset.popoverClass}`}
         >
           {/* Header */}
           <div className={`flex shrink-0 items-center justify-between border-b px-3.5 py-2.5 ${themePreset.borderClass}`}>

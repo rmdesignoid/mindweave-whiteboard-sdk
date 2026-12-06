@@ -3421,7 +3421,7 @@ export function Whiteboard({
         backgroundImage: themePreset.bgImage,
       }}
     >
-      <div className={`relative z-40 flex shrink-0 flex-wrap items-center gap-1.5 border-b p-2 ${floatingIslandClass}`}>
+      <div className={`relative z-[60] flex shrink-0 flex-wrap items-center gap-1.5 border-b p-2 ${floatingIslandClass}`}>
         <span className="max-w-36 truncate px-1 text-sm font-semibold" title={title}>{title}</span>
         <WhiteboardBoardSwitcher
           pages={boardPages}
@@ -3463,8 +3463,9 @@ export function Whiteboard({
           <button
             type="button"
             aria-label="Search board"
+            aria-expanded={searchOpen}
             onClick={() => setSearchOpen((open) => !open)}
-            className={`rounded-xl p-2 ${themePreset.hoverClass}`}
+            className={`cursor-pointer rounded-xl p-2 transition-colors ${searchOpen ? themePreset.activeClass : themePreset.hoverClass}`}
           >
             <Search className="size-4" />
           </button>
@@ -3479,7 +3480,7 @@ export function Whiteboard({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.97 }}
             transition={{ duration: 0.14 }}
-            className={`absolute right-4 top-16 z-40 flex items-center gap-1.5 rounded-2xl border px-3 py-1.5 shadow-2xl backdrop-blur-xl ${floatingIslandClass}`}
+            className={`absolute right-4 top-16 z-[55] flex max-w-[calc(100%-2rem)] items-center gap-1.5 rounded-2xl border px-3 py-1.5 shadow-2xl backdrop-blur-xl ${floatingIslandClass}`}
           >
             <Search className={`size-3.5 ${themePreset.mutedTextClass}`} />
             <input
@@ -3501,7 +3502,7 @@ export function Whiteboard({
                 }
               }}
               placeholder="Search text, links, notes…"
-              className="w-44 bg-transparent text-xs focus:outline-none sm:w-52"
+              className="w-44 min-w-0 bg-transparent text-xs focus:outline-none sm:w-52"
             />
             {searchQuery.trim() && (
               <span className={`text-[11px] tabular-nums ${themePreset.mutedTextClass}`}>
@@ -5334,7 +5335,7 @@ export function Whiteboard({
 
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className="absolute bottom-5 right-4 z-30"
+          className="mw-whiteboard-elements-toggle absolute bottom-5 right-4 z-[50]"
         >
           <Tooltip content="Elements & layers (L)" side="top" tone={canvasTooltipTone}>
             <button
@@ -5458,8 +5459,8 @@ export function Whiteboard({
               exit={{ opacity: 0, y: 8, scale: 0.96 }}
               transition={{ duration: 0.15 }}
               onPointerDown={(e) => e.stopPropagation()}
-              className={`absolute bottom-20 left-1/2 z-40 ${
-                activePopover === 'stickers' ? 'w-[min(94vw,430px)]' : 'w-[min(92vw,390px)]'
+              className={`mw-whiteboard-tool-popover absolute bottom-20 left-1/2 z-[50] ${
+                activePopover === 'stickers' ? 'w-[430px]' : 'w-[390px]'
               } -translate-x-1/2 rounded-2xl border p-4 backdrop-blur-xl ${popoverClass}`}
             >
               {/* IMAGE POPOVER */}
