@@ -5318,7 +5318,7 @@ export function Whiteboard({
         <div
           ref={zoomRegionRef}
           onPointerDown={(e) => e.stopPropagation()}
-          className={`mw-whiteboard-zoom absolute left-4 z-[50] ${compactControls ? 'bottom-[4.5rem]' : 'bottom-5'}`}
+          className="mw-whiteboard-zoom absolute bottom-5 left-4 z-[50]"
         >
           {compactControls && (
             <Tooltip content="Zoom" side="top" tone={canvasTooltipTone}>
@@ -5392,7 +5392,7 @@ export function Whiteboard({
         {/* Bottom-Right Elements / Layers Panel & Toggle */}
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className={`mw-whiteboard-elements-toggle absolute right-4 z-[50] ${compactControls ? 'bottom-[4.5rem]' : 'bottom-5'}`}
+          className="mw-whiteboard-elements-toggle absolute bottom-5 right-4 z-[50]"
         >
           <Tooltip content="Elements & layers (L)" side="top" tone={canvasTooltipTone}>
             <button
@@ -5843,7 +5843,7 @@ export function Whiteboard({
         {/* Floating Bottom Studio Creation Dock */}
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className={`mw-whiteboard-tools absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-2xl border p-1.5 backdrop-blur-xl ${floatingIslandClass}`}
+          className={`mw-whiteboard-tools absolute bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-2xl border p-1.5 backdrop-blur-xl ${floatingIslandClass} ${compactControls ? 'mw-whiteboard-tools-compact' : ''}`}
         >
           <Tooltip content="Select & move (V)" side="top" tone={canvasTooltipTone}>
             <button

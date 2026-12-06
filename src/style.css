@@ -128,6 +128,12 @@
   scrollbar-width: none;
 }
 
+.mw-whiteboard-tools-compact {
+  width: max-content;
+  /* Leave a 16px inset, a 44px button and an 8px gap on each side. */
+  max-width: calc(100% - 8.5rem);
+}
+
 .mw-whiteboard-tools > * {
   flex-shrink: 0;
 }
@@ -168,5 +174,5 @@
 }
 
 .mw-whiteboard-elements-popover {
-  max-height: min(480px, calc(100% - 8.75rem));
+  max-height: min(480px, calc(100% - 5.5rem));
 }
