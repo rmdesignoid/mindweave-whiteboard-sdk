@@ -387,6 +387,11 @@ export function Whiteboard({
 
   // Search bar state
   const [searchOpen, setSearchOpen] = useState(false);
+  const [backgroundPickerOpen, setBackgroundPickerOpen] = useState(false);
+  const handleBackgroundPickerOpenChange = useCallback((open: boolean) => {
+    setBackgroundPickerOpen(open);
+    if (open) setSearchOpen(false);
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMatchIdx, setActiveMatchIdx] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -1703,6 +1708,7 @@ export function Whiteboard({
       if (!isBoardEvent(e, root) || e.defaultPrevented) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
+        setBackgroundPickerOpen(false);
         setSearchOpen(true);
         window.setTimeout(() => searchInputRef.current?.focus(), 20);
         return;
@@ -3475,131 +3481,154 @@ export function Whiteboard({
         backgroundImage: themePreset.bgImage,
       }}
     >
-      <div className={`relative z-[60] flex shrink-0 flex-wrap items-center gap-1.5 border-b p-2 ${floatingIslandClass}`}>
-        <span className="max-w-36 truncate px-1 text-sm font-semibold" title={title}>{title}</span>
-        <WhiteboardBoardSwitcher
-          pages={boardPages}
-          activePageId={activePageId}
-          canEdit={canEdit}
-          themePreset={themePreset}
-          onSelectPage={handleSelectPage}
-          onCreatePage={handleCreatePage}
-          onRenamePage={handleRenamePage}
-          onDuplicatePage={handleDuplicatePage}
-          onDeletePage={handleDeletePage}
-          onReorderPages={handleReorderPages}
-        />
-        <div className="ml-auto flex items-center gap-1">
+      <header
+        aria-label="Whiteboard controls"
+        className="mw-whiteboard-header pointer-events-none absolute inset-x-4 top-4 z-[60] flex items-start justify-between gap-3"
+      >
+        <div className={`mw-whiteboard-identity pointer-events-auto relative flex min-w-0 items-center gap-2 rounded-2xl border px-2.5 py-1.5 backdrop-blur-xl ${floatingIslandClass}`}>
+          <span className="mw-whiteboard-title min-w-0 max-w-36 truncate px-1 text-sm font-semibold" title={title}>{title}</span>
+          <WhiteboardBoardSwitcher
+            pages={boardPages}
+            activePageId={activePageId}
+            canEdit={canEdit}
+            themePreset={themePreset}
+            onSelectPage={handleSelectPage}
+            onCreatePage={handleCreatePage}
+            onRenamePage={handleRenamePage}
+            onDuplicatePage={handleDuplicatePage}
+            onDeletePage={handleDeletePage}
+            onReorderPages={handleReorderPages}
+          />
+        </div>
+
+        <div className="mw-whiteboard-header-actions pointer-events-auto relative flex shrink-0 items-start gap-2">
           {canEdit && (
-            <>
-              <button type="button" aria-label="Undo" disabled={past.length === 0} onClick={handleUndo}
-                className={`rounded-xl p-2 disabled:opacity-30 ${themePreset.hoverClass}`}>
+            <div className={`flex items-center gap-1 rounded-2xl border p-1.5 backdrop-blur-xl ${floatingIslandClass}`}>
+              <button
+                type="button"
+                aria-label="Undo"
+                disabled={past.length === 0}
+                onClick={handleUndo}
+                className={`rounded-xl p-2 disabled:opacity-30 ${themePreset.hoverClass}`}
+              >
                 <Undo2 className="size-4" />
               </button>
-              <button type="button" aria-label="Redo" disabled={future.length === 0} onClick={handleRedo}
-                className={`rounded-xl p-2 disabled:opacity-30 ${themePreset.hoverClass}`}>
+              <button
+                type="button"
+                aria-label="Redo"
+                disabled={future.length === 0}
+                onClick={handleRedo}
+                className={`rounded-xl p-2 disabled:opacity-30 ${themePreset.hoverClass}`}
+              >
                 <Redo2 className="size-4" />
               </button>
-            </>
+            </div>
           )}
-          <button
-            type="button"
-            aria-label="Search board"
-            aria-expanded={searchOpen}
-            onClick={() => setSearchOpen((open) => !open)}
-            className={`cursor-pointer rounded-xl p-2 transition-colors ${searchOpen ? themePreset.activeClass : themePreset.hoverClass}`}
-          >
-            <Search className="size-4" />
-          </button>
-          {(controlledTheme === undefined || onThemeChange) && (
-            <WhiteboardBackgroundPicker
-              themePreset={themePreset}
-              onSelectTheme={(nextTheme) => {
-                if (controlledTheme === undefined) setLocalTheme(nextTheme);
-                onThemeChange?.(nextTheme);
-              }}
-            />
-          )}
-        </div>
-      </div>
 
-      {/* Search Overlay */}
-      <AnimatePresence>
-        {searchOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -8, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.97 }}
-            transition={{ duration: 0.14 }}
-            className={`absolute right-4 top-16 z-[55] flex max-w-[calc(100%-2rem)] items-center gap-1.5 rounded-2xl border px-3 py-1.5 shadow-2xl backdrop-blur-xl ${floatingIslandClass}`}
-          >
-            <Search className={`size-3.5 ${themePreset.mutedTextClass}`} />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setActiveMatchIdx(0);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && searchMatches.length > 0) {
-                  e.preventDefault();
-                  setActiveMatchIdx((i) =>
-                    e.shiftKey
-                      ? (i - 1 + searchMatches.length) % searchMatches.length
-                      : (i + 1) % searchMatches.length
-                  );
-                }
-              }}
-              placeholder="Search text, links, notes…"
-              className="w-44 min-w-0 bg-transparent text-xs focus:outline-none sm:w-52"
-            />
-            {searchQuery.trim() && (
-              <span className={`text-[11px] tabular-nums ${themePreset.mutedTextClass}`}>
-                {searchMatches.length > 0
-                  ? `${(activeMatchIdx % searchMatches.length) + 1}/${searchMatches.length}`
-                  : '0'}
-              </span>
-            )}
+          <div className={`flex items-center gap-1.5 rounded-2xl border p-1.5 backdrop-blur-xl ${floatingIslandClass}`}>
             <button
               type="button"
-              disabled={searchMatches.length === 0}
-              onClick={() =>
-                setActiveMatchIdx(
-                  (i) => (i - 1 + searchMatches.length) % Math.max(1, searchMatches.length)
-                )
-              }
-              aria-label="Previous match"
-              className={`grid size-6 cursor-pointer place-items-center rounded-md transition-colors disabled:opacity-30 ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
-            >
-              <ChevronUp className="size-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={searchMatches.length === 0}
-              onClick={() =>
-                setActiveMatchIdx((i) => (i + 1) % Math.max(1, searchMatches.length))
-              }
-              aria-label="Next match"
-              className={`grid size-6 cursor-pointer place-items-center rounded-md transition-colors disabled:opacity-30 ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
-            >
-              <ChevronDown className="size-3.5" />
-            </button>
-            <button
-              type="button"
+              aria-label="Search board"
+              aria-expanded={searchOpen}
               onClick={() => {
-                setSearchOpen(false);
-                setSearchQuery('');
+                setBackgroundPickerOpen(false);
+                setSearchOpen((open) => !open);
               }}
-              aria-label="Close search"
-              className={`grid size-6 cursor-pointer place-items-center rounded-md transition-colors ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
+              className={`cursor-pointer rounded-xl p-2 transition-colors ${searchOpen ? themePreset.activeClass : themePreset.hoverClass}`}
             >
-              <X className="size-3.5" />
+              <Search className="size-4" />
             </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            {(controlledTheme === undefined || onThemeChange) && (
+              <WhiteboardBackgroundPicker
+                themePreset={themePreset}
+                open={backgroundPickerOpen}
+                onOpenChange={handleBackgroundPickerOpenChange}
+                onSelectTheme={(nextTheme) => {
+                  if (controlledTheme === undefined) setLocalTheme(nextTheme);
+                  onThemeChange?.(nextTheme);
+                }}
+              />
+            )}
+          </div>
+
+          <AnimatePresence>
+            {searchOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                transition={{ duration: 0.14 }}
+                className={`absolute right-0 top-full z-[55] mt-2.5 flex w-max max-w-[calc(100cqw-2rem)] items-center gap-1.5 rounded-2xl border px-3 py-1.5 shadow-2xl backdrop-blur-xl ${floatingIslandClass}`}
+              >
+                <Search className={`size-3.5 ${themePreset.mutedTextClass}`} />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setActiveMatchIdx(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && searchMatches.length > 0) {
+                      e.preventDefault();
+                      setActiveMatchIdx((i) =>
+                        e.shiftKey
+                          ? (i - 1 + searchMatches.length) % searchMatches.length
+                          : (i + 1) % searchMatches.length
+                      );
+                    }
+                  }}
+                  placeholder="Search text, links, notes…"
+                  className="w-44 min-w-0 bg-transparent text-xs focus:outline-none"
+                />
+                {searchQuery.trim() && (
+                  <span className={`text-[11px] tabular-nums ${themePreset.mutedTextClass}`}>
+                    {searchMatches.length > 0
+                      ? `${(activeMatchIdx % searchMatches.length) + 1}/${searchMatches.length}`
+                      : '0'}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  disabled={searchMatches.length === 0}
+                  onClick={() =>
+                    setActiveMatchIdx(
+                      (i) => (i - 1 + searchMatches.length) % Math.max(1, searchMatches.length)
+                    )
+                  }
+                  aria-label="Previous match"
+                  className={`grid size-6 cursor-pointer place-items-center rounded-md transition-colors disabled:opacity-30 ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
+                >
+                  <ChevronUp className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={searchMatches.length === 0}
+                  onClick={() =>
+                    setActiveMatchIdx((i) => (i + 1) % Math.max(1, searchMatches.length))
+                  }
+                  aria-label="Next match"
+                  className={`grid size-6 cursor-pointer place-items-center rounded-md transition-colors disabled:opacity-30 ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
+                >
+                  <ChevronDown className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen(false);
+                    setSearchQuery('');
+                  }}
+                  aria-label="Close search"
+                  className={`grid size-6 cursor-pointer place-items-center rounded-md transition-colors ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </header>
 
       {/* Infinite Pan & Zoom Canvas */}
       <div

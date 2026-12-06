@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { Palette } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CANVAS_THEME_PRESETS, type CanvasThemePreset } from '../lib/canvasThemes.js';
@@ -12,11 +12,12 @@ const PRESET_GROUPS = [
 
 interface WhiteboardBackgroundPickerProps {
   themePreset: CanvasThemePreset;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onSelectTheme: (theme: WhiteboardTheme) => void;
 }
 
-export function WhiteboardBackgroundPicker({ themePreset, onSelectTheme }: WhiteboardBackgroundPickerProps) {
-  const [open, setOpen] = useState(false);
+export function WhiteboardBackgroundPicker({ themePreset, open, onOpenChange, onSelectTheme }: WhiteboardBackgroundPickerProps) {
   const menuId = useId();
   const pickerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -26,12 +27,12 @@ export function WhiteboardBackgroundPicker({ themePreset, onSelectTheme }: White
     if (!open || !picker) return;
 
     const dismissOnOutsideClick = (event: PointerEvent) => {
-      if (!event.composedPath().includes(picker)) setOpen(false);
+      if (!event.composedPath().includes(picker)) onOpenChange(false);
     };
     const ownerDocument = picker.ownerDocument;
-    ownerDocument.addEventListener('pointerdown', dismissOnOutsideClick);
-    return () => ownerDocument.removeEventListener('pointerdown', dismissOnOutsideClick);
-  }, [open]);
+    ownerDocument.addEventListener('pointerdown', dismissOnOutsideClick, true);
+    return () => ownerDocument.removeEventListener('pointerdown', dismissOnOutsideClick, true);
+  }, [open, onOpenChange]);
 
   return (
     <div
@@ -40,7 +41,7 @@ export function WhiteboardBackgroundPicker({ themePreset, onSelectTheme }: White
       onKeyDownCapture={(event) => {
         if (!open || event.key !== 'Escape') return;
         event.stopPropagation();
-        setOpen(false);
+        onOpenChange(false);
         triggerRef.current?.focus();
       }}
     >
@@ -53,7 +54,7 @@ export function WhiteboardBackgroundPicker({ themePreset, onSelectTheme }: White
         <button
           ref={triggerRef}
           type="button"
-          onClick={() => setOpen((current) => !current)}
+          onClick={() => onOpenChange(!open)}
           aria-label="Canvas background options"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
@@ -106,7 +107,7 @@ export function WhiteboardBackgroundPicker({ themePreset, onSelectTheme }: White
                         aria-pressed={selected}
                         onClick={() => {
                           onSelectTheme(preset.id);
-                          setOpen(false);
+                          onOpenChange(false);
                           triggerRef.current?.focus();
                         }}
                         className={`group flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border p-1.5 transition-all ${selected ? selectedClass : hoverClass}`}

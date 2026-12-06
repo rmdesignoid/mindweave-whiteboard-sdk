@@ -537,7 +537,7 @@ export function WhiteboardBoardSwitcher({
     <div
       ref={containerRef}
       onPointerDown={(e) => e.stopPropagation()}
-      className="relative flex items-center"
+      className="mw-whiteboard-board-switcher flex min-w-0 items-center"
     >
       {/* Top-Left Trigger Pill Next to Whiteboard Title */}
       <button
@@ -555,7 +555,7 @@ export function WhiteboardBoardSwitcher({
         }}
         aria-expanded={open}
         aria-label="Switch or manage boards"
-        className={`inline-flex h-8 max-w-[180px] cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${triggerClass}`}
+        className={`inline-flex h-8 min-w-0 max-w-[180px] cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${triggerClass}`}
       >
         <StackedPagesCountIcon count={pages.length} />
         <span className="truncate">{activePage?.title || 'Board 1'}</span>
@@ -574,7 +574,7 @@ export function WhiteboardBoardSwitcher({
           >
             {/* Pages List Card */}
             <div
-              className={`w-64 rounded-2xl border p-2 backdrop-blur-xl ${panelSurfaceClass}`}
+              className={`w-64 max-w-[calc(100cqw-2rem)] rounded-2xl border p-2 backdrop-blur-xl ${panelSurfaceClass}`}
             >
               {/* Header */}
               <div className="flex items-center justify-between px-2.5 pb-2 pt-1">
@@ -765,7 +765,7 @@ export function WhiteboardBoardSwitcher({
                   animate={{ opacity: 1, x: 0, scale: 1 }}
                   exit={{ opacity: 0, x: -4, scale: 0.98 }}
                   transition={{ duration: 0.12 }}
-                  className={`pointer-events-none hidden w-[288px] shrink-0 rounded-2xl border p-3 backdrop-blur-xl sm:block ${panelSurfaceClass}`}
+                  className={`mw-whiteboard-page-preview pointer-events-none hidden w-[288px] shrink-0 rounded-2xl border p-3 backdrop-blur-xl ${panelSurfaceClass}`}
                 >
                   <BoardMiniThumbnail items={hoveredPage.items} themePreset={themePreset} />
                   <div className="mt-2.5 flex items-baseline justify-between gap-2 px-0.5">
