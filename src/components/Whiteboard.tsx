@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -61,6 +62,7 @@ import {
   Undo2,
   Upload,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { getCanvasThemePreset } from '../lib/canvasThemes.js';
 import { createId } from '../lib/createId.js';
@@ -355,6 +357,12 @@ export function Whiteboard({
   const activePageIdRef = useRef(activePageId);
   activePageIdRef.current = activePageId;
   const [elementsPanelOpen, setElementsPanelOpen] = useState(false);
+  const [zoomPopoverOpen, setZoomPopoverOpen] = useState(false);
+  const zoomGroupId = useId();
+  const elementsPanelId = useId();
+  const zoomRegionRef = useRef<HTMLDivElement>(null);
+  const zoomTriggerRef = useRef<HTMLButtonElement>(null);
+  const elementsTriggerRef = useRef<HTMLButtonElement>(null);
 
   // Smooth rounded pencil tool state
   const [pencilColor, setPencilColor] = useState<string>('#2563eb');
@@ -402,6 +410,7 @@ export function Whiteboard({
   const pendingPanRef = useRef<{ x: number; y: number } | null>(null);
   const [isDraggingItem, setIsDraggingItem] = useState(false);
   const [canvasSize, setCanvasSize] = useState({ width: 1200, height: 800 });
+  const compactControls = canvasSize.width < 840;
   const selectionToolbarRef = useRef<HTMLDivElement>(null);
   const [toolbarWidth, setToolbarWidth] = useState(260);
 
@@ -1653,6 +1662,35 @@ export function Whiteboard({
     focusItemInViewport(searchMatches[safeIdx]);
   }, [searchMatches, activeMatchIdx, focusItemInViewport]);
 
+  const toggleElementsPanel = useCallback(() => {
+    if (compactControls) {
+      setZoomPopoverOpen(false);
+      setActivePopover(null);
+    }
+    setElementsPanelOpen((open) => !open);
+  }, [compactControls]);
+
+  useEffect(() => {
+    if (!compactControls) setZoomPopoverOpen(false);
+  }, [compactControls]);
+
+  useEffect(() => {
+    const ownerDocument = rootRef.current?.ownerDocument;
+    if (!ownerDocument || !compactControls || (!zoomPopoverOpen && !elementsPanelOpen)) return;
+    const dismissOutside = (event: PointerEvent) => {
+      const path = event.composedPath();
+      if (zoomPopoverOpen && (!zoomRegionRef.current || !path.includes(zoomRegionRef.current))) {
+        setZoomPopoverOpen(false);
+      }
+      if (elementsPanelOpen && (!elementsTriggerRef.current || !path.includes(elementsTriggerRef.current)) &&
+          !path.some((node) => node instanceof Element && node.id === elementsPanelId)) {
+        setElementsPanelOpen(false);
+      }
+    };
+    ownerDocument.addEventListener('pointerdown', dismissOutside, true);
+    return () => ownerDocument.removeEventListener('pointerdown', dismissOutside, true);
+  }, [compactControls, elementsPanelId, elementsPanelOpen, zoomPopoverOpen]);
+
   // Global keyboard shortcuts & smart URL paste
   useEffect(() => {
     const isTypingTarget = (target: EventTarget | null): boolean => {
@@ -1671,6 +1709,13 @@ export function Whiteboard({
       }
 
       if (e.key === 'Escape') {
+        if (compactControls && (zoomPopoverOpen || elementsPanelOpen)) {
+          e.preventDefault();
+          setZoomPopoverOpen(false);
+          setElementsPanelOpen(false);
+          (zoomPopoverOpen ? zoomTriggerRef : elementsTriggerRef).current?.focus();
+          return;
+        }
         if (searchOpen) {
           setSearchOpen(false);
           setSearchQuery('');
@@ -1698,7 +1743,8 @@ export function Whiteboard({
       }
 
       if (isTypingTarget(e.target)) return;
-      if (e.code === 'Space' && e.target instanceof Element && e.target.closest('button, a, select')) return;
+      const isButtonInteraction = e.target instanceof Element && e.target.closest('button, a, select');
+      if (isButtonInteraction && (e.code === 'Space' || e.key === 'Enter')) return;
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
         const pageItems = getItemsForPage(activePageIdRef.current);
@@ -1780,7 +1826,7 @@ export function Whiteboard({
       } else if (lower === 'a' && canEdit && !e.metaKey && !e.ctrlKey) {
         setTool((prev) => (prev === 'arrow' ? 'select' : 'arrow'));
         setActivePopover(null);
-      } else if (lower === 'l') setElementsPanelOpen((v) => !v);
+      } else if (lower === 'l') toggleElementsPanel();
       else if (lower === 't' && canEdit) handleAddText();
       else if (lower === 's' && canEdit) handleAddSticky();
       else if (lower === 'k' && canEdit) setActivePopover((p) => (p === 'stickers' ? null : 'stickers'));
@@ -1872,10 +1918,12 @@ export function Whiteboard({
     activePopover,
     addItem,
     canEdit,
+    compactControls,
     deleteItem,
     deleteSelectedItems,
     duplicateItem,
     duplicateSelectedItems,
+    elementsPanelOpen,
     fetchAndApplyLinkPreview,
     getItemsForPage,
     getViewportCenterWorld,
@@ -1888,7 +1936,9 @@ export function Whiteboard({
     handleUndo,
     searchOpen,
     selectedId,
+    toggleElementsPanel,
     tool,
+    zoomPopoverOpen,
   ]);
 
   // Non-passive native wheel handler so Ctrl/Cmd + Mouse Wheel (and pinch) zooms ONLY the canvas
@@ -5265,60 +5315,127 @@ export function Whiteboard({
           )}
         </AnimatePresence>
 
-        {/* Bottom-Left Zoom Controls */}
+        <div
+          ref={zoomRegionRef}
+          onPointerDown={(e) => e.stopPropagation()}
+          className={`mw-whiteboard-zoom absolute left-4 z-[50] ${compactControls ? 'bottom-[4.5rem]' : 'bottom-5'}`}
+        >
+          {compactControls && (
+            <Tooltip content="Zoom" side="top" tone={canvasTooltipTone}>
+              <button
+                ref={zoomTriggerRef}
+                type="button"
+                aria-label="Zoom options"
+                aria-expanded={zoomPopoverOpen}
+                aria-controls={zoomPopoverOpen ? zoomGroupId : undefined}
+                onClick={() => {
+                  setElementsPanelOpen(false);
+                  setActivePopover(null);
+                  setZoomPopoverOpen((open) => !open);
+                }}
+                className={`grid size-11 cursor-pointer place-items-center rounded-xl border backdrop-blur-md ${floatingIslandClass} ${zoomPopoverOpen ? themePreset.activeClass : themePreset.hoverClass}`}
+              >
+                <ZoomIn className="size-4" aria-hidden="true" />
+              </button>
+            </Tooltip>
+          )}
+          {(!compactControls || zoomPopoverOpen) && (
+            <div
+              id={zoomGroupId}
+              role="group"
+              aria-label="Zoom"
+              className={`flex w-max items-center gap-0.5 rounded-xl border p-1 backdrop-blur-md ${floatingIslandClass} ${compactControls ? 'absolute bottom-full left-0 mb-2 [&_button]:min-h-11 [&_button]:min-w-11' : ''}`}
+            >
+              <Tooltip content="Zoom out" side="top" tone={canvasTooltipTone}>
+                <button
+                  type="button"
+                  onClick={() => zoomBy(0.85)}
+                  aria-label="Zoom out"
+                  className={`grid size-7 cursor-pointer place-items-center rounded-lg transition-colors ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
+                >
+                  <Minus className="size-3.5" />
+                </button>
+              </Tooltip>
+              <button
+                type="button"
+                onClick={() => setViewport((vp) => ({ ...vp, zoom: 1 }))}
+                aria-label={`Reset zoom, current zoom ${Math.round(viewport.zoom * 100)}%`}
+                className={`min-w-[3.1rem] cursor-pointer rounded-lg px-1.5 py-1 text-center text-[11px] font-semibold tabular-nums transition-colors ${themePreset.hoverClass}`}
+              >
+                {Math.round(viewport.zoom * 100)}%
+              </button>
+              <Tooltip content="Zoom in" side="top" tone={canvasTooltipTone}>
+                <button
+                  type="button"
+                  onClick={() => zoomBy(1.18)}
+                  aria-label="Zoom in"
+                  className={`grid size-7 cursor-pointer place-items-center rounded-lg transition-colors ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              </Tooltip>
+              <div className={`mx-0.5 h-4 w-px ${themePreset.dividerClass}`} />
+              <Tooltip content="Fit board to screen" side="top" tone={canvasTooltipTone}>
+                <button
+                  type="button"
+                  onClick={() => fitToView()}
+                  aria-label="Fit board to screen"
+                  className={`grid size-7 cursor-pointer place-items-center rounded-lg transition-colors ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
+                >
+                  <Maximize2 className="size-3.5" />
+                </button>
+              </Tooltip>
+            </div>
+          )}
+        </div>
+
+        {/* Bottom-Right Elements / Layers Panel & Toggle */}
         <div
           onPointerDown={(e) => e.stopPropagation()}
-          className={`mw-whiteboard-zoom absolute bottom-5 left-4 z-30 flex items-center gap-0.5 rounded-xl border p-1 backdrop-blur-md ${floatingIslandClass}`}
+          className={`mw-whiteboard-elements-toggle absolute right-4 z-[50] ${compactControls ? 'bottom-[4.5rem]' : 'bottom-5'}`}
         >
-            <Tooltip content="Zoom out" side="top" tone={canvasTooltipTone}>
-              <button
-                type="button"
-                onClick={() => zoomBy(0.85)}
-                aria-label="Zoom out"
-                className={`grid size-7 cursor-pointer place-items-center rounded-lg transition-colors ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
-              >
-                <Minus className="size-3.5" />
-              </button>
-            </Tooltip>
+          <Tooltip content="Elements & layers (L)" side="top" tone={canvasTooltipTone}>
             <button
               type="button"
-              onClick={() => setViewport((vp) => ({ ...vp, zoom: 1 }))}
-              className={`min-w-[3.1rem] cursor-pointer rounded-lg px-1.5 py-1 text-center text-[11px] font-semibold tabular-nums transition-colors ${themePreset.hoverClass}`}
+              ref={elementsTriggerRef}
+              onClick={toggleElementsPanel}
+              aria-label="Toggle elements panel"
+              aria-expanded={elementsPanelOpen}
+              aria-controls={elementsPanelOpen ? elementsPanelId : undefined}
+              className={`inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border text-xs font-semibold backdrop-blur-md transition-colors ${
+                compactControls ? 'size-11' : 'h-9 px-3'
+              } ${
+                elementsPanelOpen
+                  ? `${floatingIslandClass} ring-1 ring-indigo-500/45`
+                  : `${floatingIslandClass} ${themePreset.hoverClass}`
+              }`}
             >
-              {Math.round(viewport.zoom * 100)}%
-            </button>
-            <Tooltip content="Zoom in" side="top" tone={canvasTooltipTone}>
-              <button
-                type="button"
-                onClick={() => zoomBy(1.18)}
-                aria-label="Zoom in"
-                className={`grid size-7 cursor-pointer place-items-center rounded-lg transition-colors ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
-              >
-                <Plus className="size-3.5" />
-              </button>
-            </Tooltip>
-            <div className={`mx-0.5 h-4 w-px ${themePreset.dividerClass}`} />
-          <Tooltip content="Fit board to screen" side="top" tone={canvasTooltipTone}>
-            <button
-              type="button"
-              onClick={() => fitToView()}
-              aria-label="Fit board to screen"
-              className={`grid size-7 cursor-pointer place-items-center rounded-lg transition-colors ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
-            >
-              <Maximize2 className="size-3.5" />
+              <Layers className="size-3.5" aria-hidden="true" />
+              {!compactControls && (
+                <>
+                  <span>Elements</span>
+                  <span className={`text-[11px] font-medium tabular-nums ${themePreset.mutedTextClass}`}>
+                    · {activePageItems.length}
+                  </span>
+                </>
+              )}
             </button>
           </Tooltip>
         </div>
 
-        {/* Bottom-Right Elements / Layers Panel & Toggle */}
         <WhiteboardElementsPanel
+          id={elementsPanelId}
           open={elementsPanelOpen}
+          compact={compactControls}
           items={activePageItems}
           selectedId={selectedId}
           selectedIds={selectedIds}
           canEdit={canEdit}
           themePreset={themePreset}
-          onClose={() => setElementsPanelOpen(false)}
+          onClose={() => {
+            setElementsPanelOpen(false);
+            if (compactControls) elementsTriggerRef.current?.focus();
+          }}
           onSelect={(itemId) => {
             setSelectedId(itemId);
             setTool('select');
@@ -5334,31 +5451,6 @@ export function Whiteboard({
           onDuplicate={duplicateItem}
           onDelete={deleteItem}
         />
-
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className="mw-whiteboard-elements-toggle absolute bottom-5 right-4 z-[50]"
-        >
-          <Tooltip content="Elements & layers (L)" side="top" tone={canvasTooltipTone}>
-            <button
-              type="button"
-              onClick={() => setElementsPanelOpen((v) => !v)}
-              aria-label="Toggle elements panel"
-              aria-pressed={elementsPanelOpen}
-              className={`inline-flex h-9 cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-xs font-semibold backdrop-blur-md transition-colors ${
-                elementsPanelOpen
-                  ? `${floatingIslandClass} ring-1 ring-indigo-500/45`
-                  : `${floatingIslandClass} ${themePreset.hoverClass}`
-              }`}
-            >
-              <Layers className="size-3.5" />
-              <span>Elements</span>
-              <span className={`text-[11px] font-medium tabular-nums ${themePreset.mutedTextClass}`}>
-                · {activePageItems.length}
-              </span>
-            </button>
-          </Tooltip>
-        </div>
 
         {/* Floating Pencil Brush Controls Bar (when Pencil tool is active) */}
         <AnimatePresence>

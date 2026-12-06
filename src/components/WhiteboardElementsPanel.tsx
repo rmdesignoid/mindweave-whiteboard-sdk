@@ -39,7 +39,9 @@ import type {
 } from '../types/whiteboard.js';
 
 interface WhiteboardElementsPanelProps {
+  id: string;
   open: boolean;
+  compact: boolean;
   items: WhiteboardItemRecord[];
   selectedId: string | null;
   selectedIds?: Set<string>;
@@ -175,7 +177,9 @@ function renderItemIcon(item: WhiteboardItemRecord) {
 }
 
 export function WhiteboardElementsPanel({
+  id,
   open,
+  compact,
   items,
   selectedId,
   selectedIds,
@@ -233,13 +237,14 @@ export function WhiteboardElementsPanel({
     <AnimatePresence>
       {open && (
         <motion.aside
+          id={id}
           initial={{ opacity: 0, x: 16, scale: 0.98 }}
           animate={{ opacity: 1, x: 0, scale: 1 }}
           exit={{ opacity: 0, x: 16, scale: 0.98 }}
           transition={{ duration: 0.16 }}
           onPointerDown={(e) => e.stopPropagation()}
           aria-label="Board elements and layers"
-          className={`mw-whiteboard-elements-panel absolute bottom-[68px] right-4 z-[50] flex w-72 flex-col overflow-hidden rounded-2xl border backdrop-blur-xl ${themePreset.popoverClass}`}
+          className={`mw-whiteboard-elements-panel absolute right-4 z-[50] flex w-72 flex-col overflow-hidden rounded-2xl border backdrop-blur-xl ${themePreset.popoverClass} ${compact ? 'mw-whiteboard-elements-popover bottom-[7.75rem]' : 'bottom-[68px]'}`}
         >
           {/* Header */}
           <div className={`flex shrink-0 items-center justify-between border-b px-3.5 py-2.5 ${themePreset.borderClass}`}>
