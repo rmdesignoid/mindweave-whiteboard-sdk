@@ -62,7 +62,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { CANVAS_THEME_PRESETS, getCanvasThemePreset } from '../lib/canvasThemes.js';
+import { getCanvasThemePreset } from '../lib/canvasThemes.js';
 import { createId } from '../lib/createId.js';
 import {
   buildArrowHeadPath,
@@ -97,7 +97,6 @@ import {
 import type {
   WhiteboardArrowData,
   WhiteboardProps,
-  WhiteboardTheme,
   WhiteboardFontSize,
   WhiteboardItemRecord,
   WhiteboardShapeType,
@@ -105,6 +104,7 @@ import type {
   WhiteboardWidgetType,
 } from '../types/whiteboard.js';
 import { Tooltip } from './Tooltip.js';
+import { WhiteboardBackgroundPicker } from './WhiteboardBackgroundPicker.js';
 import { WhiteboardBoardSwitcher, type WhiteboardPageInfo } from './WhiteboardBoardSwitcher.js';
 import { WhiteboardElementsPanel } from './WhiteboardElementsPanel.js';
 import { WhiteboardGifItem } from './WhiteboardGifItem.js';
@@ -3440,22 +3440,6 @@ export function Whiteboard({
           onReorderPages={handleReorderPages}
         />
         <div className="ml-auto flex items-center gap-1">
-          {(controlledTheme === undefined || onThemeChange) && (
-            <select
-              aria-label="Canvas theme"
-              value={theme}
-              onChange={(event) => {
-                const nextTheme = event.target.value as WhiteboardTheme;
-                if (controlledTheme === undefined) setLocalTheme(nextTheme);
-                onThemeChange?.(nextTheme);
-              }}
-              className={`max-w-24 rounded-lg border p-1 text-xs ${themePreset.inputClass}`}
-            >
-              {CANVAS_THEME_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>{preset.shortLabel}</option>
-              ))}
-            </select>
-          )}
           {canEdit && (
             <>
               <button type="button" aria-label="Undo" disabled={past.length === 0} onClick={handleUndo}
@@ -3477,6 +3461,15 @@ export function Whiteboard({
           >
             <Search className="size-4" />
           </button>
+          {(controlledTheme === undefined || onThemeChange) && (
+            <WhiteboardBackgroundPicker
+              themePreset={themePreset}
+              onSelectTheme={(nextTheme) => {
+                if (controlledTheme === undefined) setLocalTheme(nextTheme);
+                onThemeChange?.(nextTheme);
+              }}
+            />
+          )}
         </div>
       </div>
 
