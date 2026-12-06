@@ -142,6 +142,31 @@
   overflow-y: auto;
 }
 
+@keyframes mw-whiteboard-sparkle-turn {
+  50% { transform: rotate(25deg) scale(0.82); }
+}
+
+@keyframes mw-whiteboard-heart-beat {
+  20%, 45% { transform: scale(1.16); }
+  32%, 62% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mw-whiteboard-sticker-sparkle,
+  .mw-whiteboard-sticker-heart {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .mw-whiteboard-sticker-sparkle {
+    animation: mw-whiteboard-sparkle-turn 2s ease-in-out infinite;
+  }
+
+  .mw-whiteboard-sticker-heart {
+    animation: mw-whiteboard-heart-beat 1.7s ease-in-out infinite;
+  }
+}
+
 @container mw-whiteboard (width < 840px) {
   .mw-whiteboard-zoom,
   .mw-whiteboard-elements-toggle {

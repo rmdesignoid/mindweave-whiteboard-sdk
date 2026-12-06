@@ -6,9 +6,9 @@ export default defineConfig({
   oxc: { jsx: { runtime: 'automatic' } },
   build: {
     lib: {
-      entry: 'src/entry.ts',
+      entry: { index: 'src/entry.ts', giphy: 'src/giphy.ts' },
       formats: ['es'],
-      fileName: 'index',
+      fileName: (_format, entryName) => entryName + '.js',
       cssFileName: 'style',
     },
     cssMinify: false,

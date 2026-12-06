@@ -283,7 +283,8 @@ export function Whiteboard({
   readOnly = false,
   title = 'Whiteboard',
   actorId = 'local',
-  theme = 'paper',
+  theme: controlledTheme,
+  defaultTheme = 'paper',
   onThemeChange,
   media,
 }: WhiteboardProps) {
@@ -291,6 +292,8 @@ export function Whiteboard({
     () => structuredClone(initialDocument?.items ?? {})
   );
   const lastReportedItems = useRef(items);
+  const [localTheme, setLocalTheme] = useState(defaultTheme);
+  const theme = controlledTheme ?? localTheme;
 
   useEffect(() => {
     if (lastReportedItems.current === items) return;
@@ -1251,7 +1254,8 @@ export function Whiteboard({
 
   const handleAddGif = useCallback(
     (gif: {
-      url: string;
+      giphyId?: string;
+      url?: string;
       stillUrl?: string;
       mediaUrl?: string;
       title: string;
@@ -1268,9 +1272,9 @@ export function Whiteboard({
         y: Math.round(center.y - h / 2 + jitter),
         width: w,
         height: h,
-        url: gif.url,
-        stillUrl: gif.stillUrl,
-        mediaUrl: gif.mediaUrl,
+        ...(gif.giphyId
+          ? { giphyId: gif.giphyId }
+          : { url: gif.url, stillUrl: gif.stillUrl, mediaUrl: gif.mediaUrl }),
         title: gif.title.slice(0, 120) || 'GIF',
         paused: false,
       });
@@ -3436,11 +3440,15 @@ export function Whiteboard({
           onReorderPages={handleReorderPages}
         />
         <div className="ml-auto flex items-center gap-1">
-          {onThemeChange && (
+          {(controlledTheme === undefined || onThemeChange) && (
             <select
               aria-label="Canvas theme"
               value={theme}
-              onChange={(event) => onThemeChange(event.target.value as WhiteboardTheme)}
+              onChange={(event) => {
+                const nextTheme = event.target.value as WhiteboardTheme;
+                if (controlledTheme === undefined) setLocalTheme(nextTheme);
+                onThemeChange?.(nextTheme);
+              }}
               className={`max-w-24 rounded-lg border p-1 text-xs ${themePreset.inputClass}`}
             >
               {CANVAS_THEME_PRESETS.map((preset) => (
@@ -3914,6 +3922,7 @@ export function Whiteboard({
                   return (
                     <WhiteboardGifItem
                       item={item}
+                      giphy={media?.giphy}
                       isVisibleInViewport={playback.isVisible}
                       isCanvasTransforming={isCanvasTransforming}
                       isWithinActiveBudget={playback.withinBudget}

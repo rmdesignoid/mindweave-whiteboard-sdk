@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Film, Pause, Play } from 'lucide-react';
 import type { CanvasThemePreset } from '../lib/canvasThemes.js';
 import { sanitizeHttpUrl } from '../lib/safeUrl.js';
-import type { WhiteboardItemRecord } from '../types/whiteboard.js';
+import type { OnlineGifItem } from './WhiteboardMediaPicker.js';
+import type { WhiteboardGiphyService, WhiteboardItemRecord } from '../types/whiteboard.js';
 
 interface WhiteboardGifItemProps {
   item: WhiteboardItemRecord;
+  giphy?: WhiteboardGiphyService;
   isVisibleInViewport: boolean;
   isCanvasTransforming: boolean;
   isWithinActiveBudget: boolean;
@@ -23,6 +25,7 @@ interface WhiteboardGifItemProps {
  */
 export function WhiteboardGifItem({
   item,
+  giphy,
   isVisibleInViewport,
   isCanvasTransforming,
   isWithinActiveBudget,
@@ -44,9 +47,29 @@ export function WhiteboardGifItem({
   const [imgFailed, setImgFailed] = useState(false);
   const [capturedPoster, setCapturedPoster] = useState<string | null>(null);
 
-  const safeGifUrl = sanitizeHttpUrl(item.url);
-  const safeStillUrl = sanitizeHttpUrl(item.stillUrl) || capturedPoster;
-  const safeMediaUrl = !videoFailed ? sanitizeHttpUrl(item.mediaUrl) : null;
+  const [giphyResult, setGiphyResult] = useState<OnlineGifItem | null>(null);
+  const giphyId = item.giphyId;
+  const resolveGiphy = giphy?.resolve;
+
+  useEffect(() => {
+    if (!giphyId || !resolveGiphy || !isVisibleInViewport) return;
+    const request = new AbortController();
+    setGiphyResult(null);
+    resolveGiphy(giphyId, request.signal).then(
+      result => { if (!request.signal.aborted) setGiphyResult(result); },
+      () => { if (!request.signal.aborted) setGiphyResult(null); }
+    );
+    return () => request.abort();
+  }, [giphyId, resolveGiphy, isVisibleInViewport]);
+
+  const providerMedia = giphyResult?.id === giphyId && isVisibleInViewport && resolveGiphy
+    ? giphyResult
+    : null;
+  const safeGifUrl = giphyId ? providerMedia?.url : sanitizeHttpUrl(item.url);
+  const safeStillUrl = giphyId ? providerMedia?.stillUrl : sanitizeHttpUrl(item.stillUrl) || capturedPoster;
+  const safeMediaUrl = !videoFailed
+    ? giphyId ? providerMedia?.mediaUrl : sanitizeHttpUrl(item.mediaUrl)
+    : null;
 
   // Listen for tab visibility & prefers-reduced-motion changes
   useEffect(() => {
@@ -67,7 +90,7 @@ export function WhiteboardGifItem({
   useEffect(() => {
     setVideoFailed(false);
     setImgFailed(false);
-  }, [item.url, item.mediaUrl]);
+  }, [safeGifUrl, providerMedia?.mediaUrl, item.mediaUrl]);
 
   // Determine whether this GIF should actively animate right now
   const manuallyPaused = Boolean(item.paused);
@@ -97,7 +120,7 @@ export function WhiteboardGifItem({
   }, [shouldPlay, safeMediaUrl]);
 
   const handleGifImgLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
-    if (item.stillUrl || capturedPoster) return;
+    if (giphyId || item.stillUrl || capturedPoster) return;
     const img = e.currentTarget;
     if (!img.naturalWidth || !img.naturalHeight) return;
     try {
@@ -151,6 +174,14 @@ export function WhiteboardGifItem({
           <Film className="size-5 opacity-55" />
           <span className="text-[11px] font-medium">GIF unavailable</span>
         </div>
+      )}
+
+      {giphyId && giphy && providerMedia && (
+        <img
+          src={giphy.attributionImageUrl}
+          alt="Powered by GIPHY"
+          className="pointer-events-none absolute bottom-2 left-2 h-4 max-w-[calc(100%-3rem)] object-contain"
+        />
       )}
 
       {/* Quiet Corner Play/Pause Toggle on hover, selection, or when manually paused */}

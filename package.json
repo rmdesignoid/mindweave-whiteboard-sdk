@@ -1,6 +1,6 @@
 {
   "name": "mindweave-whiteboard-sdk",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "type": "module",
   "files": [
     "dist",
@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/types/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./giphy": {
+      "types": "./dist/types/giphy.d.ts",
+      "import": "./dist/giphy.js"
     },
     "./style.css": {
       "types": "./dist/style.d.css.ts",

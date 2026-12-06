@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { WhiteboardItemRecord } from '../types/whiteboard.js';
 import { createId } from './createId.js';
 
-export type StickerCategory = 'reactions' | 'planning' | 'workshop' | 'pointers' | 'moods';
+export type StickerCategory = 'reactions' | 'planning' | 'workshop' | 'pointers' | 'moods' | 'animated';
 
 export interface WhiteboardStickerDef {
   id: string;
@@ -170,6 +170,36 @@ export function compressImageFileToDataUrl(file: File): Promise<{
 }
 
 export const WHITEBOARD_STICKERS: readonly WhiteboardStickerDef[] = [
+  {
+    id: 'animated-sparkle',
+    label: 'Animated sparkle',
+    category: 'animated',
+    defaultWidth: 112,
+    defaultHeight: 112,
+    render: () => (
+      <svg viewBox="0 0 64 64" className="size-full" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#ede9fe" />
+        <g className="mw-whiteboard-sticker-sparkle">
+          <path d="M32 10 37 26 53 32 37 38 32 54 26 38 10 32 26 26Z" fill="#7c3aed" />
+          <circle cx="49" cy="15" r="3" fill="#a78bfa" />
+        </g>
+      </svg>
+    ),
+  },
+  {
+    id: 'animated-heart',
+    label: 'Beating heart',
+    category: 'animated',
+    defaultWidth: 112,
+    defaultHeight: 112,
+    render: () => (
+      <svg viewBox="0 0 64 64" className="size-full" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#ffe4e6" />
+        <path className="mw-whiteboard-sticker-heart" fill="#e11d48"
+          d="M32 49C19 41 15 35 15 28a10 10 0 0 1 17-7 10 10 0 0 1 17 7c0 7-4 13-17 21Z" />
+      </svg>
+    ),
+  },
   // Reactions & Callouts
   {
     id: 'approved',

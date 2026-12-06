@@ -122,6 +122,7 @@ export interface WhiteboardItemRecord {
   fontWeight?: 'normal' | 'semibold' | 'bold';
   textAlign?: WhiteboardTextAlign;
   url?: string;
+  giphyId?: string;
   stillUrl?: string;
   mediaUrl?: string;
   paused?: boolean;
@@ -156,7 +157,14 @@ export interface WhiteboardGifResults {
   provider?: OnlineGifItem['provider'] | null;
 }
 
+export interface WhiteboardGiphyService {
+  attributionImageUrl: string;
+  search: (query: string, cursor: string | null, signal: AbortSignal) => Promise<WhiteboardGifResults>;
+  resolve: (id: string, signal: AbortSignal) => Promise<OnlineGifItem | null>;
+}
+
 export interface WhiteboardMediaServices {
+  giphy?: WhiteboardGiphyService;
   resolveLinkPreview?: (url: string, signal: AbortSignal) => Promise<WhiteboardLinkPreview | null>;
   searchStickers?: (query: string, category: OnlineStickerCategory, signal: AbortSignal) => Promise<OnlineStickerItem[]>;
   searchGifs?: (query: string, cursor: string | null, signal: AbortSignal) => Promise<WhiteboardGifResults>;
@@ -169,6 +177,7 @@ export interface WhiteboardProps {
   title?: string;
   actorId?: string;
   theme?: WhiteboardTheme;
+  defaultTheme?: WhiteboardTheme;
   onThemeChange?: (theme: WhiteboardTheme) => void;
   media?: WhiteboardMediaServices;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Film, Globe, Loader2, RefreshCw, Search, Smile, X } from 'lucide-react';
 import type { WhiteboardMediaServices } from '../types/whiteboard.js';
 import type { CanvasThemePreset } from '../lib/canvasThemes.js';
@@ -34,7 +34,8 @@ interface WhiteboardMediaPickerProps {
   onSelectLocalSticker: (stickerId: string) => void;
   onSelectOnlineSticker: (sticker: OnlineStickerItem) => void;
   onSelectGif: (gif: {
-    url: string;
+    giphyId?: string;
+    url?: string;
     stillUrl?: string;
     mediaUrl?: string;
     title: string;
@@ -48,6 +49,7 @@ export type OnlineStickerCategory = 'all' | 'emoji' | 'workshop' | 'icons';
 
 const LOCAL_CATEGORIES: ReadonlyArray<{ id: StickerCategory | 'all'; label: string }> = [
   { id: 'all', label: 'All' },
+  { id: 'animated', label: 'Animated SVGs' },
   { id: 'reactions', label: 'Reactions' },
   { id: 'planning', label: 'Planning' },
   { id: 'workshop', label: 'Workshop' },
@@ -85,7 +87,7 @@ function GifPickerCard({
       className={`group relative aspect-[4/3] w-full cursor-pointer overflow-hidden rounded-xl border transition-colors hover:border-indigo-500/70 ${themePreset.subSurfaceClass}`}
     >
       <img
-        src={hovered ? gif.url : gif.stillUrl}
+        src={hovered ? gif.url : gif.stillUrl || gif.url}
         alt={gif.title}
         loading="lazy"
         decoding="async"
@@ -131,7 +133,9 @@ export function WhiteboardMediaPicker({
   const [directGifError, setDirectGifError] = useState<string | null>(null);
 
   const searchStickers = services?.searchStickers;
-  const searchGifs = services?.searchGifs;
+  const giphy = services?.giphy;
+  const searchGifs = giphy?.search ?? services?.searchGifs;
+  const moreRequestRef = useRef<AbortController | null>(null);
 
   const filteredLocalStickers = useMemo(() => {
     const q = localQuery.trim().toLowerCase();
@@ -171,13 +175,16 @@ export function WhiteboardMediaPicker({
 
   // Fetch online GIFs when GIFs tab is active
   useEffect(() => {
+    setGifLoadingMore(false);
+    setGifNextPos(null);
+    setGifItems([]);
     if (tab !== 'gifs' || !searchGifs) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setGifLoading(true);
       setGifError(null);
       try {
-        const results = await searchGifs(gifQuery.trim(), null, controller.signal);
+        const results = await searchGifs(giphy ? gifQuery : gifQuery.trim(), null, controller.signal);
         if (controller.signal.aborted) return;
         setGifProvider(results.provider ?? null);
         setGifItems(results.items);
@@ -196,14 +203,19 @@ export function WhiteboardMediaPicker({
     return () => {
       window.clearTimeout(timer);
       controller.abort();
+      moreRequestRef.current?.abort();
+      moreRequestRef.current = null;
     };
-  }, [tab, gifQuery, gifReloadNonce, searchGifs]);
+  }, [tab, gifQuery, gifReloadNonce, searchGifs, giphy]);
 
   const handleLoadMoreGifs = async () => {
-    if (!searchGifs || !gifNextPos || gifLoadingMore) return;
+    if (!searchGifs || !gifNextPos || moreRequestRef.current) return;
+    const request = new AbortController();
+    moreRequestRef.current = request;
     setGifLoadingMore(true);
     try {
-      const data = await searchGifs(gifQuery.trim(), gifNextPos, new AbortController().signal);
+      const data = await searchGifs(giphy ? gifQuery : gifQuery.trim(), gifNextPos, request.signal);
+      if (request.signal.aborted) return;
       const incoming = data.items;
       setGifItems((prev) => {
         const seen = new Set(prev.map((g) => g.id));
@@ -218,9 +230,12 @@ export function WhiteboardMediaPicker({
       });
       setGifNextPos(data.nextPos ?? null);
     } catch {
-      setGifError('Could not load more GIFs.');
+      if (!request.signal.aborted) setGifError('Could not load more GIFs.');
     } finally {
-      setGifLoadingMore(false);
+      if (moreRequestRef.current === request) {
+        moreRequestRef.current = null;
+        setGifLoadingMore(false);
+      }
     }
   };
 
@@ -522,9 +537,9 @@ export function WhiteboardMediaPicker({
                       const targetW = 240;
                       const targetH = Math.max(110, Math.min(320, Math.round(targetW / ratio)));
                       onSelectGif({
-                        url: gif.url,
-                        stillUrl: gif.stillUrl,
-                        mediaUrl: gif.mediaUrl,
+                        ...(giphy
+                          ? { giphyId: gif.id }
+                          : { url: gif.url, stillUrl: gif.stillUrl, mediaUrl: gif.mediaUrl }),
                         title: gif.title,
                         width: targetW,
                         height: targetH,
@@ -556,6 +571,10 @@ export function WhiteboardMediaPicker({
                 )}
               </div>
             </div>
+          )}
+
+          {giphy && (
+            <img src={giphy.attributionImageUrl} alt="Powered by GIPHY" className="h-5 w-auto object-contain" />
           )}
 
           {/* Direct GIF / WebP URL Insertion (always available) */}
