@@ -124,8 +124,6 @@
 
 .mw-whiteboard-tools {
   max-width: calc(100% - 1rem);
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .mw-whiteboard-tools-compact {

@@ -3,3 +3,4 @@ dist/
 *.tgz
 .npm-cache/
 .demo/
+public/assets/aistudio/

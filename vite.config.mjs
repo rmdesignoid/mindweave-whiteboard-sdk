@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [tailwindcss()],
   oxc: { jsx: { runtime: 'automatic' } },
   build: {
+    copyPublicDir: false,
     lib: {
       entry: { index: 'src/entry.ts', giphy: 'src/giphy.ts' },
       formats: ['es'],

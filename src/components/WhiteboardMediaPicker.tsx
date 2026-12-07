@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Film, LayoutGrid, Loader2, RefreshCw, Search, Smile, Sparkles, X } from 'lucide-react';
 import type { WhiteboardMediaServices } from '../types/whiteboard.js';
 import type { CanvasThemePreset } from '../lib/canvasThemes.js';
-import { getIconifySvgUrl, isMulticolorIconifyId } from '../lib/safeUrl.js';
+import { getIconifySvgUrl, isMulticolorIconifyId, sanitizeImageUrl } from '../lib/safeUrl.js';
 import {
   BUILT_IN_ICONS,
   getBuiltInIconById,
@@ -549,7 +549,8 @@ export function WhiteboardMediaPicker({
                           getIconifySvgUrl(
                             item.iconId,
                             isMulticolorIconifyId(item.iconId) ? undefined : externalIconColor
-                          ) || item.svgUrl;
+                          ) || sanitizeImageUrl(item.svgUrl);
+                        if (!tintedUrl) return null;
                         return (
                           <button
                             key={item.iconId}

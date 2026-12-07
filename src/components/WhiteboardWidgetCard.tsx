@@ -19,6 +19,11 @@ import {
 import { reorderArray, usePointerReorder } from '../hooks/usePointerReorder.js';
 import type { CanvasThemePreset } from '../lib/canvasThemes.js';
 import { createId } from '../lib/createId.js';
+import {
+  remapSpinnerSelectedIndex,
+  renameSpinnerEntry,
+  sanitizeSpinnerEntry,
+} from '../lib/whiteboardSpinner.js';
 import type {
   ChecklistWidgetData,
   PollWidgetData,
@@ -808,11 +813,11 @@ function SpinnerWidgetBody({
   };
 
   const handleAddEntry = () => {
-    const clean = newEntry.trim();
+    const clean = sanitizeSpinnerEntry(newEntry);
     if (!clean || !canEdit || entries.length >= 12) return;
     onUpdate({
       ...data,
-      entries: [...entries, clean.slice(0, 48)],
+      entries: [...entries, clean],
     });
     setNewEntry('');
   };
@@ -828,9 +833,8 @@ function SpinnerWidgetBody({
       setEditingEntryIdx(null);
       return;
     }
-    const clean = editingEntryValue.trim().slice(0, 48);
-    if (clean && clean !== entries[editingEntryIdx]) {
-      const nextEntries = entries.map((item, i) => (i === editingEntryIdx ? clean : item));
+    const nextEntries = renameSpinnerEntry(entries, editingEntryIdx, editingEntryValue);
+    if (nextEntries) {
       onUpdate({
         ...data,
         entries: nextEntries,
@@ -860,12 +864,7 @@ function SpinnerWidgetBody({
     if (!canEdit) return;
     setEditingEntryIdx(null);
     const nextEntries = reorderArray(entries, fromIdx, toIdx);
-    let nextSelected = selectedIndex;
-    if (selectedIndex !== null) {
-      if (selectedIndex === fromIdx) nextSelected = toIdx;
-      else if (fromIdx < selectedIndex && toIdx >= selectedIndex) nextSelected = selectedIndex - 1;
-      else if (fromIdx > selectedIndex && toIdx <= selectedIndex) nextSelected = selectedIndex + 1;
-    }
+    const nextSelected = remapSpinnerSelectedIndex(selectedIndex, fromIdx, toIdx);
     onUpdate({
       ...data,
       entries: nextEntries,
@@ -920,7 +919,12 @@ function SpinnerWidgetBody({
         {canEdit && (
           <button
             type="button"
-            onClick={() => setShowManage((v) => !v)}
+            onClick={() => {
+              if (showManage && editingEntryIdx !== null) {
+                handleCommitEditEntry();
+              }
+              setShowManage((v) => !v);
+            }}
             className={`shrink-0 cursor-pointer rounded-lg border px-2 py-0.5 text-[10px] font-semibold transition-colors ${subtleBtnClass}`}
           >
             {showManage ? 'Wheel' : `Edit (${entries.length})`}
