@@ -122,7 +122,7 @@ function getItemKindTag(item: WhiteboardItemRecord): string {
     case 'youtube':
       return 'YouTube';
     case 'sticker':
-      return item.stickerIcon ? 'SVG' : 'Sticker';
+      return item.stickerIcon ? 'Icon' : 'Sticker';
     case 'gif':
       return 'GIF';
     case 'arrow':

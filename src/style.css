@@ -157,9 +157,74 @@
   32%, 62% { transform: scale(1); }
 }
 
+@keyframes mw-whiteboard-rocket-bob {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(2px, -2.5px); }
+}
+
+@keyframes mw-whiteboard-flame-flicker {
+  0%, 100% { transform: scale(1, 1); }
+  35% { transform: scale(0.94, 1.07); }
+  70% { transform: scale(1.05, 0.96); }
+}
+
+@keyframes mw-whiteboard-rays-pulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
+@keyframes mw-whiteboard-bell-ring {
+  0%, 55%, 100% { transform: rotate(0deg); }
+  10% { transform: rotate(14deg); }
+  20% { transform: rotate(-12deg); }
+  30% { transform: rotate(9deg); }
+  40% { transform: rotate(-6deg); }
+  48% { transform: rotate(3deg); }
+}
+
+@keyframes mw-whiteboard-ring-pulse {
+  0%, 100% { transform: scale(0.96); opacity: 0.72; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+@keyframes mw-whiteboard-check-pop {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(1.12); }
+}
+
+@keyframes mw-whiteboard-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2.5px) scale(1.05); }
+}
+
+@keyframes mw-whiteboard-spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes mw-whiteboard-bar-bounce {
+  0%, 100% { transform: scaleY(0.55); }
+  50% { transform: scaleY(1.08); }
+}
+
+@keyframes mw-whiteboard-confetti-burst {
+  0%, 100% { transform: translate(0, 0) scale(0.92); opacity: 0.85; }
+  50% { transform: translate(1.8px, -2.2px) scale(1.08); opacity: 1; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .mw-whiteboard-sticker-sparkle,
-  .mw-whiteboard-sticker-heart {
+  .mw-whiteboard-sticker-heart,
+  .mw-whiteboard-sticker-rocket,
+  .mw-whiteboard-sticker-flame-flicker,
+  .mw-whiteboard-sticker-rays,
+  .mw-whiteboard-sticker-bell,
+  .mw-whiteboard-sticker-ring-pulse,
+  .mw-whiteboard-sticker-check-pop,
+  .mw-whiteboard-sticker-float,
+  .mw-whiteboard-sticker-spin,
+  .mw-whiteboard-sticker-bar,
+  .mw-whiteboard-sticker-confetti {
     transform-box: fill-box;
     transform-origin: center;
   }
@@ -170,6 +235,54 @@
 
   .mw-whiteboard-sticker-heart {
     animation: mw-whiteboard-heart-beat 1.7s ease-in-out infinite;
+  }
+
+  .mw-whiteboard-sticker-rocket {
+    animation: mw-whiteboard-rocket-bob 1.8s ease-in-out infinite;
+  }
+
+  .mw-whiteboard-sticker-flame-flicker {
+    transform-origin: center bottom;
+    animation: mw-whiteboard-flame-flicker 1.25s ease-in-out infinite;
+  }
+
+  .mw-whiteboard-sticker-rays {
+    animation: mw-whiteboard-rays-pulse 1.9s ease-in-out infinite;
+  }
+
+  .mw-whiteboard-sticker-bell {
+    transform-origin: 50% 15%;
+    animation: mw-whiteboard-bell-ring 2.4s ease-in-out infinite;
+  }
+
+  .mw-whiteboard-sticker-ring-pulse {
+    animation: mw-whiteboard-ring-pulse 2s ease-in-out infinite;
+  }
+
+  .mw-whiteboard-sticker-check-pop {
+    animation: mw-whiteboard-check-pop 2s ease-in-out infinite;
+  }
+
+  .mw-whiteboard-sticker-float {
+    animation: mw-whiteboard-float 2.2s ease-in-out infinite;
+  }
+
+  .mw-whiteboard-sticker-spin {
+    animation: mw-whiteboard-spin-slow 4.5s linear infinite;
+  }
+
+  .mw-whiteboard-sticker-bar {
+    animation: mw-whiteboard-bar-bounce 1.2s ease-in-out infinite;
+  }
+
+  .mw-whiteboard-sticker-bar-1 { animation-delay: 0s; }
+  .mw-whiteboard-sticker-bar-2 { animation-delay: 0.16s; }
+  .mw-whiteboard-sticker-bar-3 { animation-delay: 0.32s; }
+  .mw-whiteboard-sticker-bar-4 { animation-delay: 0.48s; }
+  .mw-whiteboard-sticker-bar-5 { animation-delay: 0.64s; }
+
+  .mw-whiteboard-sticker-confetti {
+    animation: mw-whiteboard-confetti-burst 1.8s ease-in-out infinite;
   }
 }
 

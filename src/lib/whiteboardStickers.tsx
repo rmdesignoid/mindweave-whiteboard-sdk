@@ -200,19 +200,230 @@ export const WHITEBOARD_STICKERS: readonly WhiteboardStickerDef[] = [
       </svg>
     ),
   },
+  {
+    id: 'animated-rocket',
+    label: 'Rocket launch',
+    category: 'animated',
+    defaultWidth: 112,
+    defaultHeight: 112,
+    render: () => (
+      <svg viewBox="0 0 64 64" className="size-full" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#e0f2fe" />
+        <g className="mw-whiteboard-sticker-rocket">
+          <path d="M23 45c-4 1-7 4-8 7 3-1 6-4 7-8Z" fill="#f97316" className="mw-whiteboard-sticker-flame-flicker" />
+          <path d="M25 43c-2 .5-4 2-4.5 4 2-.5 3.5-2 4-4Z" fill="#facc15" />
+          <path d="M46 18c-8 0-16 4-21 11l-7 2 5 5 5 5 2-7c7-5 11-13 11-21 0-1.5 1-3 2-4 1.5-.8 3-1 3-1Z" fill="#2563eb" />
+          <path d="M45 19c-6 0-12 3-17 9l7 7c6-5 9-11 10-16Z" fill="#3b82f6" />
+          <circle cx="36" cy="28" r="3.5" fill="#e0f2fe" stroke="#1d4ed8" strokeWidth="1.8" />
+        </g>
+      </svg>
+    ),
+  },
+  {
+    id: 'animated-flame',
+    label: 'Living flame',
+    category: 'animated',
+    defaultWidth: 112,
+    defaultHeight: 112,
+    render: () => (
+      <svg viewBox="0 0 64 64" className="size-full" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#ffedd5" />
+        <g className="mw-whiteboard-sticker-flame-flicker">
+          <path
+            d="M34 13c2 8 12 12 12 23a14 14 0 0 1-28 0c0-6 3-11 7-14 0 4 2 6 4 7-1-6 1-12 5-16Z"
+            fill="#f97316"
+          />
+          <path
+            d="M32 29c3 4 6 6.5 6 11a6.5 6.5 0 0 1-13 0c0-3.5 1.8-6 4-8 0 2 1 3 2 3.5-.3-2.5.1-4.6 1-6.5Z"
+            fill="#fde047"
+          />
+        </g>
+      </svg>
+    ),
+  },
+  {
+    id: 'animated-bulb',
+    label: 'Bright idea',
+    category: 'animated',
+    defaultWidth: 112,
+    defaultHeight: 112,
+    render: () => (
+      <svg viewBox="0 0 64 64" className="size-full" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#fef3c7" />
+        <g className="mw-whiteboard-sticker-rays" stroke="#f59e0b" strokeWidth="2.4" strokeLinecap="round">
+          <line x1="32" y1="9" x2="32" y2="13" />
+          <line x1="15" y1="16" x2="18" y2="19" />
+          <line x1="49" y1="16" x2="46" y2="19" />
+          <line x1="11" y1="31" x2="15" y2="31" />
+          <line x1="53" y1="31" x2="49" y2="31" />
+        </g>
+        <path
+          d="M32 17c-7.5 0-12.5 5.2-12.5 12 0 4.5 2.5 7.7 5 10.5 1 1.2 1.5 2.4 1.5 3.8h12c0-1.4.5-2.6 1.5-3.8 2.5-2.8 5-6 5-10.5 0-6.8-5-12-12.5-12Z"
+          fill="#fbbf24"
+          stroke="#d97706"
+          strokeWidth="2"
+        />
+        <path d="M26 27c.5-3 2.7-4.8 5.8-5" fill="none" stroke="#ffffff" strokeWidth="2.4" strokeLinecap="round" />
+        <rect x="26" y="45" width="12" height="3.8" rx="1.9" fill="#64748b" />
+        <rect x="28" y="50" width="8" height="3" rx="1.5" fill="#475569" />
+      </svg>
+    ),
+  },
+  {
+    id: 'animated-bell',
+    label: 'Ring alert',
+    category: 'animated',
+    defaultWidth: 112,
+    defaultHeight: 112,
+    render: () => (
+      <svg viewBox="0 0 64 64" className="size-full" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#fef9c3" />
+        <g className="mw-whiteboard-sticker-bell">
+          <path
+            d="M32 15a11 11 0 0 0-11 11v7.5l-3.5 5a1.5 1.5 0 0 0 1.2 2.4h26.6a1.5 1.5 0 0 0 1.2-2.4l-3.5-5V26a11 11 0 0 0-11-11Z"
+            fill="#eab308"
+            stroke="#ca8a04"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path d="M27.5 43.5a4.8 4.8 0 0 0 9 0" fill="none" stroke="#a16207" strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="44" cy="20" r="4.5" fill="#ef4444" stroke="#ffffff" strokeWidth="1.8" />
+        </g>
+      </svg>
+    ),
+  },
+  {
+    id: 'animated-check',
+    label: 'Done pulse',
+    category: 'animated',
+    defaultWidth: 112,
+    defaultHeight: 112,
+    render: () => (
+      <svg viewBox="0 0 64 64" className="size-full" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#d1fae5" />
+        <circle cx="32" cy="32" r="20" fill="none" stroke="#34d399" strokeWidth="2.5" className="mw-whiteboard-sticker-ring-pulse" />
+        <circle cx="32" cy="32" r="18" fill="#10b981" />
+        <path
+          d="M23 32.5 29.5 39 42 25.5"
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth="4.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="mw-whiteboard-sticker-check-pop"
+        />
+      </svg>
+    ),
+  },
+  {
+    id: 'animated-star',
+    label: 'Shining star',
+    category: 'animated',
+    defaultWidth: 112,
+    defaultHeight: 112,
+    render: () => (
+      <svg viewBox="0 0 64 64" className="size-full" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#fef3c7" />
+        <g className="mw-whiteboard-sticker-float">
+          <path
+            d="M32 13 37.3 24.4 50 26 40.6 34.8 43.1 47.4 32 41.2 20.9 47.4 23.4 34.8 14 26 26.7 24.4Z"
+            fill="#f59e0b"
+            stroke="#d97706"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path d="M32 19 35 26 42 27 36.8 31.8 38.2 38.8 32 35.4Z" fill="#fde047" opacity="0.7" />
+        </g>
+        <circle cx="49" cy="17" r="2.5" fill="#fbbf24" className="mw-whiteboard-sticker-rays" />
+        <circle cx="15" cy="45" r="2" fill="#f59e0b" className="mw-whiteboard-sticker-rays" />
+      </svg>
+    ),
+  },
+  {
+    id: 'animated-sync',
+    label: 'Orbit sync',
+    category: 'animated',
+    defaultWidth: 112,
+    defaultHeight: 112,
+    render: () => (
+      <svg viewBox="0 0 64 64" className="size-full" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#e0e7ff" />
+        <g className="mw-whiteboard-sticker-spin" fill="none" stroke="#4f46e5" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M46 28a15 15 0 0 0-26.2-6.5" />
+          <path d="M18 16v7h7" />
+          <path d="M18 36a15 15 0 0 0 26.2 6.5" />
+          <path d="M46 48v-7h-7" />
+        </g>
+      </svg>
+    ),
+  },
+  {
+    id: 'animated-target',
+    label: 'Bullseye',
+    category: 'animated',
+    defaultWidth: 112,
+    defaultHeight: 112,
+    render: () => (
+      <svg viewBox="0 0 64 64" className="size-full" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#ffe4e6" />
+        <circle cx="32" cy="32" r="20" fill="#fb7185" className="mw-whiteboard-sticker-ring-pulse" />
+        <circle cx="32" cy="32" r="14" fill="#ffffff" />
+        <circle cx="32" cy="32" r="8.5" fill="#e11d48" />
+        <circle cx="32" cy="32" r="3.5" fill="#ffffff" />
+      </svg>
+    ),
+  },
+  {
+    id: 'animated-wave',
+    label: 'Sound wave',
+    category: 'animated',
+    defaultWidth: 112,
+    defaultHeight: 112,
+    render: () => (
+      <svg viewBox="0 0 64 64" className="size-full" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#cffafe" />
+        <rect x="16" y="25" width="4.5" height="14" rx="2.25" fill="#0891b2" className="mw-whiteboard-sticker-bar mw-whiteboard-sticker-bar-1" />
+        <rect x="23" y="19" width="4.5" height="26" rx="2.25" fill="#06b6d4" className="mw-whiteboard-sticker-bar mw-whiteboard-sticker-bar-2" />
+        <rect x="30" y="15" width="4.5" height="34" rx="2.25" fill="#0e7490" className="mw-whiteboard-sticker-bar mw-whiteboard-sticker-bar-3" />
+        <rect x="37" y="20" width="4.5" height="24" rx="2.25" fill="#06b6d4" className="mw-whiteboard-sticker-bar mw-whiteboard-sticker-bar-4" />
+        <rect x="44" y="26" width="4.5" height="12" rx="2.25" fill="#0891b2" className="mw-whiteboard-sticker-bar mw-whiteboard-sticker-bar-5" />
+      </svg>
+    ),
+  },
+  {
+    id: 'animated-party',
+    label: 'Party burst',
+    category: 'animated',
+    defaultWidth: 112,
+    defaultHeight: 112,
+    render: () => (
+      <svg viewBox="0 0 64 64" className="size-full" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" fill="#f3e8ff" />
+        <path d="M18 46 26 24 40 38Z" fill="#9333ea" stroke="#7e22ce" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M23 33 31 41" stroke="#e9d5ff" strokeWidth="2.5" strokeLinecap="round" />
+        <g className="mw-whiteboard-sticker-confetti">
+          <circle cx="42" cy="18" r="3" fill="#f43f5e" />
+          <circle cx="49" cy="27" r="2.6" fill="#f59e0b" />
+          <rect x="31" y="13" width="4.5" height="4.5" rx="1" fill="#10b981" transform="rotate(20 33 15)" />
+          <rect x="45" y="34" width="4.5" height="4.5" rx="1" fill="#3b82f6" transform="rotate(-18 47 36)" />
+          <path d="M36 25c2.5-2.5 5-3.5 8-3.5" fill="none" stroke="#ec4899" strokeWidth="2.4" strokeLinecap="round" />
+        </g>
+      </svg>
+    ),
+  },
   // Reactions & Callouts
   {
     id: 'approved',
     label: 'Approved',
     category: 'reactions',
-    defaultWidth: 164,
-    defaultHeight: 84,
+    defaultWidth: 184,
+    defaultHeight: 80,
     render: () => (
-      <svg viewBox="0 0 180 92" className="h-full w-full drop-shadow-md">
+      <svg viewBox="0 0 216 92" className="h-full w-full drop-shadow-md">
         <rect
           x="6"
           y="10"
-          width="168"
+          width="204"
           height="72"
           rx="18"
           fill="#ffffff"
@@ -220,7 +431,7 @@ export const WHITEBOARD_STICKERS: readonly WhiteboardStickerDef[] = [
         <rect
           x="12"
           y="16"
-          width="156"
+          width="192"
           height="60"
           rx="13"
           fill="#10b981"
@@ -228,7 +439,7 @@ export const WHITEBOARD_STICKERS: readonly WhiteboardStickerDef[] = [
         <rect
           x="17"
           y="21"
-          width="146"
+          width="182"
           height="50"
           rx="9"
           fill="none"
@@ -237,7 +448,7 @@ export const WHITEBOARD_STICKERS: readonly WhiteboardStickerDef[] = [
           strokeDasharray="6 4"
         />
         <path
-          d="M34 46 L42 54 L56 38"
+          d="M32 46 L40 54 L54 38"
           fill="none"
           stroke="#ffffff"
           strokeWidth="5"
@@ -245,13 +456,15 @@ export const WHITEBOARD_STICKERS: readonly WhiteboardStickerDef[] = [
           strokeLinejoin="round"
         />
         <text
-          x="66"
-          y="53"
+          x="127"
+          y="47"
+          textAnchor="middle"
+          dominantBaseline="central"
           fill="#ffffff"
-          fontSize="19"
+          fontSize="17.5"
           fontWeight="800"
-          fontFamily="Plus Jakarta Sans, sans-serif"
-          letterSpacing="0.06em"
+          fontFamily="Plus Jakarta Sans, system-ui, sans-serif"
+          letterSpacing="0.04em"
         >
           APPROVED
         </text>
@@ -398,23 +611,25 @@ export const WHITEBOARD_STICKERS: readonly WhiteboardStickerDef[] = [
     id: 'priority-high',
     label: 'Top Priority',
     category: 'planning',
-    defaultWidth: 164,
-    defaultHeight: 74,
+    defaultWidth: 176,
+    defaultHeight: 72,
     render: () => (
-      <svg viewBox="0 0 180 80" className="h-full w-full drop-shadow-md">
-        <rect x="4" y="6" width="172" height="68" rx="18" fill="#ffffff" />
-        <rect x="10" y="12" width="160" height="56" rx="13" fill="#e11d48" />
+      <svg viewBox="0 0 200 80" className="h-full w-full drop-shadow-md">
+        <rect x="4" y="6" width="192" height="68" rx="18" fill="#ffffff" />
+        <rect x="10" y="12" width="180" height="56" rx="13" fill="#e11d48" />
         <circle cx="34" cy="40" r="13" fill="#fff1f2" />
         <path d="M34 32 V42" stroke="#e11d48" strokeWidth="4" strokeLinecap="round" />
         <circle cx="34" cy="48" r="2.5" fill="#e11d48" />
         <text
-          x="56"
-          y="46"
+          x="119"
+          y="41"
+          textAnchor="middle"
+          dominantBaseline="central"
           fill="#ffffff"
-          fontSize="17"
+          fontSize="16.5"
           fontWeight="800"
-          fontFamily="Plus Jakarta Sans, sans-serif"
-          letterSpacing="0.05em"
+          fontFamily="Plus Jakarta Sans, system-ui, sans-serif"
+          letterSpacing="0.04em"
         >
           PRIORITY
         </text>
@@ -425,22 +640,24 @@ export const WHITEBOARD_STICKERS: readonly WhiteboardStickerDef[] = [
     id: 'in-progress',
     label: 'In Progress',
     category: 'planning',
-    defaultWidth: 172,
-    defaultHeight: 74,
+    defaultWidth: 192,
+    defaultHeight: 72,
     render: () => (
-      <svg viewBox="0 0 190 80" className="h-full w-full drop-shadow-md">
-        <rect x="4" y="6" width="182" height="68" rx="18" fill="#ffffff" />
-        <rect x="10" y="12" width="170" height="56" rx="13" fill="#f59e0b" />
+      <svg viewBox="0 0 220 80" className="h-full w-full drop-shadow-md">
+        <rect x="4" y="6" width="212" height="68" rx="18" fill="#ffffff" />
+        <rect x="10" y="12" width="200" height="56" rx="13" fill="#f59e0b" />
         <circle cx="34" cy="40" r="13" fill="#fffbeb" />
         <path d="M34 32 V40 L40 44" fill="none" stroke="#d97706" strokeWidth="3.5" strokeLinecap="round" />
         <text
-          x="55"
-          y="46"
+          x="129"
+          y="41"
+          textAnchor="middle"
+          dominantBaseline="central"
           fill="#ffffff"
-          fontSize="16"
+          fontSize="15.5"
           fontWeight="800"
-          fontFamily="Plus Jakarta Sans, sans-serif"
-          letterSpacing="0.04em"
+          fontFamily="Plus Jakarta Sans, system-ui, sans-serif"
+          letterSpacing="0.03em"
         >
           IN PROGRESS
         </text>

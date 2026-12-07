@@ -7,6 +7,7 @@ import {
   GripHorizontal,
   GripVertical,
   Pause,
+  Pencil,
   Play,
   Plus,
   RotateCcw,
@@ -754,6 +755,8 @@ function SpinnerWidgetBody({
   const [newEntry, setNewEntry] = useState('');
   const [showManage, setShowManage] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
+  const [editingEntryIdx, setEditingEntryIdx] = useState<number | null>(null);
+  const [editingEntryValue, setEditingEntryValue] = useState('');
   const wheelStageRef = useRef<HTMLDivElement | null>(null);
   const [wheelSize, setWheelSize] = useState(160);
 
@@ -814,8 +817,37 @@ function SpinnerWidgetBody({
     setNewEntry('');
   };
 
+  const handleStartEditEntry = (idx: number) => {
+    if (!canEdit) return;
+    setEditingEntryIdx(idx);
+    setEditingEntryValue(entries[idx] ?? '');
+  };
+
+  const handleCommitEditEntry = () => {
+    if (editingEntryIdx === null || !canEdit) {
+      setEditingEntryIdx(null);
+      return;
+    }
+    const clean = editingEntryValue.trim().slice(0, 48);
+    if (clean && clean !== entries[editingEntryIdx]) {
+      const nextEntries = entries.map((item, i) => (i === editingEntryIdx ? clean : item));
+      onUpdate({
+        ...data,
+        entries: nextEntries,
+      });
+    }
+    setEditingEntryIdx(null);
+    setEditingEntryValue('');
+  };
+
+  const handleCancelEditEntry = () => {
+    setEditingEntryIdx(null);
+    setEditingEntryValue('');
+  };
+
   const handleRemoveEntry = (idx: number) => {
     if (!canEdit || entries.length <= 2) return;
+    setEditingEntryIdx(null);
     const next = entries.filter((_, i) => i !== idx);
     onUpdate({
       ...data,
@@ -826,6 +858,7 @@ function SpinnerWidgetBody({
 
   const handleReorderEntries = (fromIdx: number, toIdx: number) => {
     if (!canEdit) return;
+    setEditingEntryIdx(null);
     const nextEntries = reorderArray(entries, fromIdx, toIdx);
     let nextSelected = selectedIndex;
     if (selectedIndex !== null) {
@@ -900,9 +933,10 @@ function SpinnerWidgetBody({
           <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5">
             {entries.map((entry, idx) => {
               const isDragged = draggingEntryIdx === idx;
+              const isEditingThis = editingEntryIdx === idx;
               return (
                 <div
-                  key={`${entry}-${idx}`}
+                  key={`spinner-entry-${idx}`}
                   ref={registerEntryRowRef(idx)}
                   className="relative"
                 >
@@ -910,12 +944,12 @@ function SpinnerWidgetBody({
                     <div className="pointer-events-none absolute -top-0.5 left-1 right-1 z-20 h-0.5 rounded-full bg-amber-500" />
                   )}
                   <div
-                    className={`flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-xs transition-all ${subSurfaceClass} ${
+                    className={`flex items-center justify-between gap-1.5 rounded-lg border px-2 py-1.5 text-xs transition-all ${subSurfaceClass} ${
                       isDragged ? 'scale-[0.985] opacity-45 ring-1 ring-amber-500/40' : ''
                     }`}
                   >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      {entries.length > 1 && (
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                      {entries.length > 1 && !isEditingThis && (
                         <button
                           type="button"
                           onPointerDown={(e) => startEntryDrag(e, idx)}
@@ -930,16 +964,73 @@ function SpinnerWidgetBody({
                         className="size-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: WHEEL_SLICE_COLORS[idx % WHEEL_SLICE_COLORS.length] }}
                       />
-                      <span className="truncate">{entry}</span>
-                    </span>
-                    <button
-                      type="button"
-                      disabled={entries.length <= 2}
-                      onClick={() => handleRemoveEntry(idx)}
-                      className="cursor-pointer text-slate-400 hover:text-rose-500 disabled:opacity-30"
-                    >
-                      <Trash2 className="size-3" />
-                    </button>
+                      {isEditingThis ? (
+                        <input
+                          type="text"
+                          autoFocus
+                          value={editingEntryValue}
+                          maxLength={48}
+                          aria-label={`Rename "${entry}"`}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onChange={(e) => setEditingEntryValue(e.target.value)}
+                          onBlur={handleCommitEditEntry}
+                          onKeyDown={(e) => {
+                            e.stopPropagation();
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleCommitEditEntry();
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              handleCancelEditEntry();
+                            }
+                          }}
+                          className={`min-w-0 flex-1 rounded-md border px-1.5 py-0.5 text-xs focus:outline-none select-text ${inputClass}`}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditEntry(idx)}
+                          title="Click to rename"
+                          className="min-w-0 flex-1 cursor-text truncate text-left hover:text-amber-500"
+                        >
+                          {entry}
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {isEditingThis ? (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={handleCommitEditEntry}
+                          aria-label="Save entry name"
+                          title="Save"
+                          className="cursor-pointer text-emerald-500 hover:text-emerald-400"
+                        >
+                          <Check className="size-3.5" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditEntry(idx)}
+                          aria-label={`Edit "${entry}"`}
+                          title="Rename"
+                          className={`cursor-pointer opacity-60 transition-opacity hover:opacity-100 hover:text-amber-500 ${mutedTextClass}`}
+                        >
+                          <Pencil className="size-3" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={entries.length <= 2}
+                        onClick={() => handleRemoveEntry(idx)}
+                        aria-label={`Remove "${entry}"`}
+                        title="Remove"
+                        className="cursor-pointer text-slate-400 hover:text-rose-500 disabled:opacity-30"
+                      >
+                        <Trash2 className="size-3" />
+                      </button>
+                    </div>
                   </div>
                   {idx === entries.length - 1 && isEntryDropAfterLast(entries.length) && (
                     <div className="pointer-events-none absolute -bottom-0.5 left-1 right-1 z-20 h-0.5 rounded-full bg-amber-500" />

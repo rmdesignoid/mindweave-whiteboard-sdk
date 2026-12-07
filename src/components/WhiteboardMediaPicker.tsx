@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Film, Globe, Loader2, RefreshCw, Search, Smile, Sparkles, X } from 'lucide-react';
+import { Film, LayoutGrid, Loader2, RefreshCw, Search, Smile, Sparkles, X } from 'lucide-react';
 import type { WhiteboardMediaServices } from '../types/whiteboard.js';
 import type { CanvasThemePreset } from '../lib/canvasThemes.js';
+import { getIconifySvgUrl, isMulticolorIconifyId } from '../lib/safeUrl.js';
+import {
+  BUILT_IN_ICONS,
+  getBuiltInIconById,
+  type BuiltInIconCategory,
+} from '../lib/whiteboardIcons.js';
 import {
   sanitizeBoardUrl,
   WHITEBOARD_STICKERS,
@@ -44,8 +50,9 @@ interface WhiteboardMediaPickerProps {
   }) => void;
 }
 
-type MediaTab = 'local' | 'animated' | 'online' | 'gifs';
+type MediaTab = 'local' | 'animated' | 'icons' | 'gifs';
 type LocalStickerCategory = Exclude<StickerCategory, 'animated'> | 'all';
+type IconFilterCategory = 'all' | BuiltInIconCategory;
 export type OnlineStickerCategory = 'all' | 'emoji' | 'workshop' | 'icons';
 
 const ANIMATED_STICKERS = WHITEBOARD_STICKERS.filter((sticker) => sticker.category === 'animated');
@@ -59,12 +66,20 @@ const LOCAL_CATEGORIES: ReadonlyArray<{ id: LocalStickerCategory; label: string 
   { id: 'moods', label: 'Moods' },
 ];
 
-const ONLINE_CATEGORIES: ReadonlyArray<{ id: OnlineStickerCategory; label: string }> = [
-  { id: 'all', label: 'Featured' },
-  { id: 'emoji', label: 'Emojis' },
-  { id: 'workshop', label: 'Workshop' },
-  { id: 'icons', label: 'Icons' },
+const ICON_CATEGORIES: ReadonlyArray<{ id: IconFilterCategory; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'workflow', label: 'Workflow' },
+  { id: 'people', label: 'People' },
+  { id: 'tech', label: 'Tech' },
+  { id: 'objects', label: 'Objects' },
 ];
+
+function mapIconCategoryToSearchCategory(cat: IconFilterCategory): OnlineStickerCategory {
+  if (cat === 'workflow') return 'workshop';
+  if (cat === 'people') return 'emoji';
+  if (cat === 'tech' || cat === 'objects') return 'icons';
+  return 'all';
+}
 
 function GifPickerCard({
   gif,
@@ -114,13 +129,13 @@ export function WhiteboardMediaPicker({
   const [localCategory, setLocalCategory] = useState<LocalStickerCategory>('all');
   const [localQuery, setLocalQuery] = useState('');
 
-  // Online SVG stickers state (Iconify)
-  const [onlineCategory, setOnlineCategory] = useState<OnlineStickerCategory>('all');
-  const [onlineQuery, setOnlineQuery] = useState('');
-  const [onlineItems, setOnlineItems] = useState<OnlineStickerItem[]>([]);
-  const [onlineLoading, setOnlineLoading] = useState(false);
-  const [onlineError, setOnlineError] = useState<string | null>(null);
-  const [onlineReloadNonce, setOnlineReloadNonce] = useState(0);
+  // Icons state (built-in Lucide catalog + optional external searchStickers fallback)
+  const [iconCategory, setIconCategory] = useState<IconFilterCategory>('all');
+  const [iconQuery, setIconQuery] = useState('');
+  const [extraIconItems, setExtraIconItems] = useState<OnlineStickerItem[]>([]);
+  const [extraIconsLoading, setExtraIconsLoading] = useState(false);
+  const [extraIconsError, setExtraIconsError] = useState<string | null>(null);
+  const [extraIconsReloadNonce, setExtraIconsReloadNonce] = useState(0);
 
   // GIF search state (GIPHY / KLIPY / Tenor proxy + direct URL)
   const [gifQuery, setGifQuery] = useState('');
@@ -138,6 +153,8 @@ export function WhiteboardMediaPicker({
   const giphy = services?.giphy;
   const searchGifs = giphy?.search ?? services?.searchGifs;
   const moreRequestRef = useRef<AbortController | null>(null);
+  const isDarkTheme = themePreset.mode === 'dark';
+  const externalIconColor = isDarkTheme ? '#f1f5f9' : '#1e293b';
 
   const filteredLocalStickers = useMemo(() => {
     const q = localQuery.trim().toLowerCase();
@@ -147,34 +164,60 @@ export function WhiteboardMediaPicker({
       return s.label.toLowerCase().includes(q) || s.category.toLowerCase().includes(q);
     });
   }, [localCategory, localQuery]);
+
   const visibleLocalStickers = tab === 'animated' ? ANIMATED_STICKERS : filteredLocalStickers;
 
-  // Fetch online SVG stickers when Online tab is active
+  const filteredBuiltInIcons = useMemo(() => {
+    const q = iconQuery.trim().toLowerCase();
+    return BUILT_IN_ICONS.filter((icon) => {
+      if (iconCategory !== 'all' && icon.category !== iconCategory) return false;
+      if (!q) return true;
+      return (
+        icon.label.toLowerCase().includes(q) ||
+        icon.name.toLowerCase().includes(q) ||
+        icon.keywords.some((kw) => kw.includes(q))
+      );
+    });
+  }, [iconCategory, iconQuery]);
+
+  // Fetch optional external icons/stickers via searchStickers fallback when Icons tab is active
   useEffect(() => {
-    if (tab !== 'online' || !searchStickers) return;
+    if (tab !== 'icons' || !searchStickers) {
+      setExtraIconItems([]);
+      setExtraIconsLoading(false);
+      setExtraIconsError(null);
+      return;
+    }
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
-      setOnlineLoading(true);
-      setOnlineError(null);
+      setExtraIconsLoading(true);
+      setExtraIconsError(null);
       try {
-        const results = await searchStickers(onlineQuery.trim(), onlineCategory, controller.signal);
-        if (!controller.signal.aborted) setOnlineItems(results);
+        const results = await searchStickers(
+          iconQuery.trim(),
+          mapIconCategoryToSearchCategory(iconCategory),
+          controller.signal
+        );
+        if (!controller.signal.aborted) {
+          const deduped = results.filter((item) => !getBuiltInIconById(item.iconId));
+          setExtraIconItems(deduped);
+        }
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
-          setOnlineError('Could not load online stickers. Check your connection and try again.');
+          setExtraIconsError('Could not load additional provider icons.');
         }
       } finally {
         if (!controller.signal.aborted) {
-          setOnlineLoading(false);
+          setExtraIconsLoading(false);
         }
       }
-    }, onlineQuery.trim() ? 260 : 0);
+    }, iconQuery.trim() ? 240 : 0);
 
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [tab, onlineQuery, onlineCategory, onlineReloadNonce, searchStickers]);
+  }, [tab, iconQuery, iconCategory, extraIconsReloadNonce, searchStickers]);
 
   // Fetch online GIFs when GIFs tab is active
   useEffect(() => {
@@ -263,11 +306,11 @@ export function WhiteboardMediaPicker({
     <div className="space-y-3">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h3 className="font-display text-sm font-semibold">Stickers &amp; GIFs</h3>
+        <h3 className="font-display text-sm font-semibold">Stickers &amp; Media</h3>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close stickers and GIFs"
+          aria-label="Close stickers and media"
           className={`cursor-pointer rounded-md p-1 transition-colors ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
         >
           <X className="size-4" />
@@ -293,27 +336,27 @@ export function WhiteboardMediaPicker({
           onClick={() => setTab('animated')}
           aria-pressed={tab === 'animated'}
           className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-            tab === 'animated' ? themePreset.activeClass : `${themePreset.mutedTextClass} ${themePreset.hoverClass}`
+            tab === 'animated'
+              ? themePreset.activeClass
+              : `${themePreset.mutedTextClass} ${themePreset.hoverClass}`
           }`}
         >
           <Sparkles className="size-3.5 shrink-0" />
           <span>Animated</span>
         </button>
-        {searchStickers && (
-          <button
-            type="button"
-            onClick={() => setTab('online')}
-            aria-pressed={tab === 'online'}
-            className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-              tab === 'online'
-                ? themePreset.activeClass
-                : `${themePreset.mutedTextClass} ${themePreset.hoverClass}`
-            }`}
-          >
-            <Globe className="size-3.5 shrink-0" />
-            <span>Online</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setTab('icons')}
+          aria-pressed={tab === 'icons'}
+          className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+            tab === 'icons'
+              ? themePreset.activeClass
+              : `${themePreset.mutedTextClass} ${themePreset.hoverClass}`
+          }`}
+        >
+          <LayoutGrid className="size-3.5 shrink-0" />
+          <span>Icons</span>
+        </button>
         <button
           type="button"
           onClick={() => setTab('gifs')}
@@ -369,7 +412,6 @@ export function WhiteboardMediaPicker({
                   </button>
                 ))}
               </div>
-
             </>
           )}
 
@@ -399,23 +441,23 @@ export function WhiteboardMediaPicker({
         </div>
       )}
 
-      {/* TAB 2: ONLINE VECTOR SVG STICKERS (ICONIFY — ZERO API KEY) */}
-      {tab === 'online' && (
+      {/* TAB 3: BUILT-IN LUCIDE ICONS + OPTIONAL EXTERNAL SEARCH FALLBACK */}
+      {tab === 'icons' && (
         <div className="space-y-2.5">
           <div className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 ${themePreset.inputClass}`}>
             <Search className={`size-3.5 shrink-0 ${themePreset.mutedTextClass}`} />
             <input
               type="text"
               autoFocus
-              value={onlineQuery}
-              onChange={(e) => setOnlineQuery(e.target.value)}
-              placeholder="Search emojis, arrows, icons (e.g. rocket, star)…"
+              value={iconQuery}
+              onChange={(e) => setIconQuery(e.target.value)}
+              placeholder="Search icons (e.g. rocket, team, code)…"
               className="min-w-0 flex-1 bg-transparent text-xs focus:outline-none select-text"
             />
-            {onlineQuery && (
+            {iconQuery && (
               <button
                 type="button"
-                onClick={() => setOnlineQuery('')}
+                onClick={() => setIconQuery('')}
                 className={`cursor-pointer ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
               >
                 <X className="size-3" />
@@ -423,14 +465,14 @@ export function WhiteboardMediaPicker({
             )}
           </div>
 
-          <div className="flex items-center gap-1">
-            {ONLINE_CATEGORIES.map((cat) => (
+          <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+            {ICON_CATEGORIES.map((cat) => (
               <button
                 key={cat.id}
                 type="button"
-                onClick={() => setOnlineCategory(cat.id)}
-                className={`flex-1 cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                  onlineCategory === cat.id
+                onClick={() => setIconCategory(cat.id)}
+                className={`flex-1 shrink-0 cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  iconCategory === cat.id
                     ? themePreset.activeClass
                     : `${themePreset.mutedTextClass} ${themePreset.hoverClass}`
                 }`}
@@ -440,60 +482,106 @@ export function WhiteboardMediaPicker({
             ))}
           </div>
 
-          {onlineLoading ? (
-            <div className="grid max-h-64 grid-cols-4 gap-2 p-0.5">
-              {Array.from({ length: 12 }).map((_, i) => (
-                <div
-                  key={i}
-                  className={`h-16 animate-pulse rounded-xl border ${themePreset.subSurfaceClass}`}
-                />
-              ))}
-            </div>
-          ) : onlineError ? (
-            <div className="flex flex-col items-center gap-2 py-6 text-center">
-              <p className="text-xs text-rose-500">{onlineError}</p>
-              <button
-                type="button"
-                onClick={() => setOnlineReloadNonce((n) => n + 1)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${themePreset.subSurfaceClass} ${themePreset.hoverClass}`}
-              >
-                <RefreshCw className="size-3" />
-                <span>Retry</span>
-              </button>
-            </div>
-          ) : onlineItems.length === 0 ? (
+          {filteredBuiltInIcons.length === 0 && !extraIconsLoading && extraIconItems.length === 0 ? (
             <p className={`py-8 text-center text-xs ${themePreset.mutedTextClass}`}>
-              No vector stickers found for “{onlineQuery}”. Try English keywords like “rocket” or “chart”.
+              No icons found for “{iconQuery}”. Try keywords like “rocket”, “team”, or “code”.
             </p>
           ) : (
-            <div className="grid max-h-64 grid-cols-4 gap-2 overflow-y-auto p-0.5">
-              {onlineItems.map((item) => (
-                <button
-                  key={item.iconId}
-                  type="button"
-                  onClick={() => onSelectOnlineSticker(item)}
-                  title={item.label}
-                  className={`group flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border p-2 transition-colors hover:border-indigo-500/60 ${themePreset.subSurfaceClass} ${themePreset.hoverClass}`}
-                >
-                  <img
-                    src={item.svgUrl}
-                    alt={item.label}
-                    loading="lazy"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    className="size-9 object-contain transition-transform duration-150 group-hover:scale-110"
-                  />
-                  <span className={`w-full truncate text-center text-[9px] font-medium ${themePreset.mutedTextClass}`}>
-                    {item.label}
-                  </span>
-                </button>
-              ))}
+            <div className="max-h-64 space-y-2.5 overflow-y-auto p-0.5">
+              {filteredBuiltInIcons.length > 0 && (
+                <div className="grid grid-cols-4 gap-2">
+                  {filteredBuiltInIcons.map((icon) => {
+                    const IconComponent = icon.component;
+                    return (
+                      <button
+                        key={icon.iconId}
+                        type="button"
+                        onClick={() =>
+                          onSelectOnlineSticker({
+                            iconId: icon.iconId,
+                            prefix: 'lucide',
+                            name: icon.name,
+                            label: icon.label,
+                            svgUrl: '',
+                          })
+                        }
+                        title={icon.label}
+                        className={`group flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border px-1.5 py-2.5 transition-colors hover:border-indigo-500/60 ${themePreset.subSurfaceClass} ${themePreset.hoverClass}`}
+                      >
+                        <IconComponent
+                          className="size-6 shrink-0 transition-transform duration-150 group-hover:scale-110"
+                          strokeWidth={1.8}
+                        />
+                        <span className={`w-full truncate text-center text-[9.5px] font-medium ${themePreset.mutedTextClass}`}>
+                          {icon.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {searchStickers && (extraIconsLoading || extraIconsError || extraIconItems.length > 0) && (
+                <div className={`space-y-2 border-t pt-2.5 ${themePreset.borderClass}`}>
+                  <div className="flex items-center justify-between">
+                    <span className={`text-[10px] font-semibold uppercase tracking-wider ${themePreset.mutedTextClass}`}>
+                      Provider results
+                    </span>
+                    {extraIconsLoading && <Loader2 className={`size-3 animate-spin ${themePreset.mutedTextClass}`} />}
+                  </div>
+
+                  {extraIconsError ? (
+                    <div className="flex items-center justify-between gap-2 py-1">
+                      <p className="text-[11px] text-rose-500">{extraIconsError}</p>
+                      <button
+                        type="button"
+                        onClick={() => setExtraIconsReloadNonce((n) => n + 1)}
+                        className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-medium ${themePreset.subSurfaceClass} ${themePreset.hoverClass}`}
+                      >
+                        <RefreshCw className="size-2.5" />
+                        <span>Retry</span>
+                      </button>
+                    </div>
+                  ) : extraIconItems.length > 0 ? (
+                    <div className="grid grid-cols-4 gap-2">
+                      {extraIconItems.map((item) => {
+                        const tintedUrl =
+                          getIconifySvgUrl(
+                            item.iconId,
+                            isMulticolorIconifyId(item.iconId) ? undefined : externalIconColor
+                          ) || item.svgUrl;
+                        return (
+                          <button
+                            key={item.iconId}
+                            type="button"
+                            onClick={() => onSelectOnlineSticker(item)}
+                            title={item.label}
+                            className={`group flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border px-1.5 py-2.5 transition-colors hover:border-indigo-500/60 ${themePreset.subSurfaceClass} ${themePreset.hoverClass}`}
+                          >
+                            <img
+                              src={tintedUrl}
+                              alt={item.label}
+                              loading="lazy"
+                              decoding="async"
+                              referrerPolicy="no-referrer"
+                              className="size-7 object-contain transition-transform duration-150 group-hover:scale-110"
+                            />
+                            <span className={`w-full truncate text-center text-[9.5px] font-medium ${themePreset.mutedTextClass}`}>
+                              {item.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              )}
             </div>
           )}
         </div>
       )}
 
-      {/* TAB 3: GIFS (TENOR / GIPHY PROXY + DIRECT LINK) */}
+      {/* TAB 4: GIFS (TENOR / GIPHY PROXY + DIRECT LINK) */}
       {tab === 'gifs' && (
         <div className="space-y-2.5">
           {searchGifs && (

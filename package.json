@@ -25,6 +25,7 @@
     "**/*.css"
   ],
   "scripts": {
+    "dev": "vite --config .demo/vite.config.mjs --host 0.0.0.0 --port 3000",
     "build": "vite build && node scripts/scope-css.mjs && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepack": "npm run build"

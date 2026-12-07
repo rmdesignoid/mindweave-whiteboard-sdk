@@ -13,6 +13,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import {
   getIconifySvgUrl,
+  isMulticolorIconifyId,
   sanitizeHttpUrl,
   sanitizeImageUrl,
   sanitizeYouTubeVideoId,
@@ -87,6 +88,7 @@ import {
   type Point2D,
 } from '../lib/whiteboardDrawing.js';
 import { compareWhiteboardLayerAsc } from '../lib/whiteboardLayers.js';
+import { getBuiltInIconById, ICON_COLOR_SWATCHES } from '../lib/whiteboardIcons.js';
 import {
   compressImageFileToDataUrl,
   extractYouTubeVideoId,
@@ -141,6 +143,16 @@ interface WorldRect {
   y: number;
   width: number;
   height: number;
+}
+
+function normalizeRotationDeg(deg: number): number {
+  let wrapped = ((deg + 180) % 360 + 360) % 360 - 180;
+  if (wrapped === -180) wrapped = 180;
+  return Object.is(wrapped, -0) ? 0 : wrapped;
+}
+
+function isRotatableKind(kind: WhiteboardItemRecord['kind']): boolean {
+  return kind === 'sticker' || kind === 'sticky' || kind === 'shape' || kind === 'drawing';
 }
 
 function computeSnapAlignment(
@@ -418,9 +430,22 @@ export function Whiteboard({
   const compactControls = canvasSize.width < 840;
   const selectionToolbarRef = useRef<HTMLDivElement>(null);
   const [toolbarWidth, setToolbarWidth] = useState(260);
+  const [liveRotateAngle, setLiveRotateAngle] = useState<number | null>(null);
+  const lockedToolbarAnchorRef = useRef<{
+    itemId: string;
+    viewportKey: string;
+    boxKey: string;
+    anchor: {
+      left: number;
+      top: number;
+      placement: 'above' | 'below' | 'clamped';
+      caretOffsetX: number;
+      tooltipSide: 'top' | 'bottom';
+    };
+  } | null>(null);
 
   const dragRef = useRef<{
-    mode: 'pan' | 'move' | 'resize' | 'draw' | 'marquee' | 'arrow-create' | 'arrow-handle';
+    mode: 'pan' | 'move' | 'resize' | 'rotate' | 'draw' | 'marquee' | 'arrow-create' | 'arrow-handle';
     resizeDir?: 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se';
     arrowHandle?: 'start' | 'end' | 'curve';
     arrowHandleGrabOffset?: Point2D;
@@ -459,6 +484,10 @@ export function Whiteboard({
     liveY: number;
     liveW: number;
     liveH: number;
+    liveRotation?: number;
+    rotateStartAngleRad?: number;
+    rotateCenterWorldX?: number;
+    rotateCenterWorldY?: number;
     snapshotBeforeDrag?: Record<string, WhiteboardItemRecord>;
     moved: boolean;
   } | null>(null);
@@ -1249,7 +1278,7 @@ export function Whiteboard({
     (sticker: OnlineStickerItem) => {
       const center = getViewportCenterWorld();
       const jitter = (Math.random() - 0.5) * 44;
-      const size = 96;
+      const size = 84;
       addItem({
         kind: 'sticker',
         x: Math.round(center.x - size / 2 + jitter),
@@ -1258,7 +1287,7 @@ export function Whiteboard({
         height: size,
         stickerIcon: sticker.iconId,
         title: sticker.label,
-        rotation: Math.round((Math.random() - 0.5) * 8),
+        rotation: 0,
       });
       setTool('select');
       setActivePopover(null);
@@ -2297,11 +2326,12 @@ export function Whiteboard({
   const handleItemPointerDown = (
     e: ReactPointerEvent<HTMLElement | SVGElement>,
     item: WhiteboardItemRecord,
-    mode: 'move' | 'resize',
+    mode: 'move' | 'resize' | 'rotate',
     resizeDir: 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se' = 'se'
   ) => {
     if (tool === 'hand' || tool === 'pencil' || tool === 'arrow' || spacePressed || e.button === 1) return;
     e.stopPropagation();
+    lockedToolbarAnchorRef.current = null;
 
     // Shift + Click toggles item membership in multi-selection
     if (mode === 'move' && e.shiftKey) {
@@ -2393,6 +2423,7 @@ export function Whiteboard({
         liveY: item.y,
         liveW: item.width,
         liveH: item.height,
+        liveRotation: item.rotation || 0,
         snapshotBeforeDrag,
         moved: false,
       };
@@ -2412,6 +2443,23 @@ export function Whiteboard({
             };
           })()
         : undefined;
+
+    let rotateStartAngleRad: number | undefined;
+    let rotateCenterWorldX: number | undefined;
+    let rotateCenterWorldY: number | undefined;
+    if (mode === 'rotate') {
+      const el = canvasRef.current;
+      const rect = el ? el.getBoundingClientRect() : { left: 0, top: 0 };
+      const vp = viewportRef.current;
+      const startWorldX = (e.clientX - rect.left - vp.x) / vp.zoom;
+      const startWorldY = (e.clientY - rect.top - vp.y) / vp.zoom;
+      rotateCenterWorldX = item.x + item.width / 2;
+      rotateCenterWorldY = item.y + item.height / 2;
+      rotateStartAngleRad = Math.atan2(
+        startWorldY - rotateCenterWorldY,
+        startWorldX - rotateCenterWorldX
+      );
+    }
 
     dragRef.current = {
       mode,
@@ -2436,13 +2484,17 @@ export function Whiteboard({
       liveY: item.y,
       liveW: item.width,
       liveH: item.height,
+      liveRotation: item.rotation || 0,
+      rotateStartAngleRad,
+      rotateCenterWorldX,
+      rotateCenterWorldY,
       snapshotBeforeDrag,
       moved: false,
     };
-    // For resize handles, capture immediately so fast drags never escape the thin border hit-strip.
+    // For resize and rotate handles, capture immediately so fast drags never escape the handle.
     // For item move, defer pointer capture until actual drag starts (> 3px) so click & dblclick
     // always reach the item (sticky notes, text boxes, and shapes).
-    if (mode === 'resize') {
+    if (mode === 'resize' || mode === 'rotate') {
       try {
         canvasRef.current?.setPointerCapture(e.pointerId);
         dragRef.current.captured = true;
@@ -2611,9 +2663,10 @@ export function Whiteboard({
 
     const dx = e.clientX - drag.startClientX;
     const dy = e.clientY - drag.startClientY;
-    if (!drag.moved && Math.hypot(dx, dy) > 3) {
+    const moveThreshold = drag.mode === 'rotate' ? 2 : 3;
+    if (!drag.moved && Math.hypot(dx, dy) > moveThreshold) {
       drag.moved = true;
-      if (drag.mode === 'move' || drag.mode === 'resize') {
+      if (drag.mode === 'move' || drag.mode === 'resize' || drag.mode === 'rotate') {
         setIsDraggingItem(true);
         if (!drag.captured && drag.pointerId !== undefined) {
           try {
@@ -2844,6 +2897,28 @@ export function Whiteboard({
       drag.liveH = nextH;
       drag.liveX = Math.round((drag.origItemX + drag.origW / 2 + worldCenterShiftX - nextW / 2) * 10) / 10;
       drag.liveY = Math.round((drag.origItemY + drag.origH / 2 + worldCenterShiftY - nextH / 2) * 10) / 10;
+    } else if (
+      drag.mode === 'rotate' &&
+      drag.rotateCenterWorldX !== undefined &&
+      drag.rotateCenterWorldY !== undefined &&
+      drag.rotateStartAngleRad !== undefined
+    ) {
+      const currentAngleRad = Math.atan2(
+        worldY - drag.rotateCenterWorldY,
+        worldX - drag.rotateCenterWorldX
+      );
+      const deltaDeg = ((currentAngleRad - drag.rotateStartAngleRad) * 180) / Math.PI;
+      let nextDeg = normalizeRotationDeg(drag.origRotation + deltaDeg);
+      if (e.shiftKey) {
+        nextDeg = normalizeRotationDeg(Math.round(nextDeg / 15) * 15);
+      } else if (!e.altKey) {
+        const cardinals = [0, 90, -90, 180];
+        const snapped = cardinals.find((c) => Math.abs(normalizeRotationDeg(nextDeg - c)) <= 4);
+        nextDeg = snapped !== undefined ? snapped : Math.round(nextDeg);
+      } else {
+        nextDeg = Math.round(nextDeg);
+      }
+      drag.liveRotation = nextDeg;
     }
 
     // Apply transform/size directly to the DOM (and top selection overlay) on the next animation frame
@@ -2852,7 +2927,11 @@ export function Whiteboard({
         dragRafRef.current = null;
         const currentDrag = dragRef.current;
         if (!currentDrag || !currentDrag.itemId) return;
-        const nextTransform = `translate3d(${currentDrag.liveX}px, ${currentDrag.liveY}px, 0) rotate(${currentDrag.origRotation}deg)`;
+        const liveRot =
+          currentDrag.mode === 'rotate'
+            ? (currentDrag.liveRotation ?? currentDrag.origRotation)
+            : currentDrag.origRotation;
+        const nextTransform = `translate3d(${currentDrag.liveX}px, ${currentDrag.liveY}px, 0) rotate(${liveRot}deg)`;
         const domEl = itemDomRefs.current.get(currentDrag.itemId);
         if (domEl) {
           domEl.style.transform = nextTransform;
@@ -2869,6 +2948,9 @@ export function Whiteboard({
             overlayEl.style.height = `${currentDrag.liveH}px`;
           }
         }
+        if (currentDrag.mode === 'rotate') {
+          setLiveRotateAngle(liveRot);
+        }
         if (currentDrag.hasConnectedArrows) {
           setLiveMovedBoxes(
             new Map([
@@ -2879,7 +2961,7 @@ export function Whiteboard({
                   y: currentDrag.liveY,
                   width: currentDrag.liveW,
                   height: currentDrag.liveH,
-                  rotation: currentDrag.origRotation,
+                  rotation: liveRot,
                 },
               ],
             ])
@@ -2902,6 +2984,7 @@ export function Whiteboard({
     const drag = dragRef.current;
     dragRef.current = null;
     setIsDraggingItem(false);
+    setLiveRotateAngle(null);
     setSnapGuides([]);
     setLiveMovedBoxes(null);
     setLiveArrowEdit(null);
@@ -3174,6 +3257,13 @@ export function Whiteboard({
         updatedBy: actorId,
         updatedAtMs: now,
       };
+    } else if (drag.mode === 'rotate') {
+      finalItem = {
+        ...latest,
+        rotation: drag.liveRotation ?? drag.origRotation,
+        updatedBy: actorId,
+        updatedAtMs: now,
+      };
     } else {
       finalItem = {
         ...latest,
@@ -3330,6 +3420,21 @@ export function Whiteboard({
       boxY = geom.bounds.y;
       boxW = geom.bounds.width;
       boxH = geom.bounds.height;
+    }
+
+    const viewportKey = `${viewport.x}|${viewport.y}|${viewport.zoom}|${canvasSize.width}|${canvasSize.height}`;
+    const boxKey = `${boxX}|${boxY}|${boxW}|${boxH}`;
+    const locked = lockedToolbarAnchorRef.current;
+    if (
+      locked &&
+      locked.itemId === selectedItem.id &&
+      locked.viewportKey === viewportKey &&
+      locked.boxKey === boxKey
+    ) {
+      return locked.anchor;
+    }
+    if (locked && (locked.itemId !== selectedItem.id || locked.viewportKey !== viewportKey || locked.boxKey !== boxKey)) {
+      lockedToolbarAnchorRef.current = null;
     }
 
     const rad = ((selectedItem.rotation || 0) * Math.PI) / 180;
@@ -3963,16 +4068,33 @@ export function Whiteboard({
                   );
                 })()}
 
-                {/* ITEM KIND: BUILT-IN OR ONLINE VECTOR STICKER */}
+                {/* ITEM KIND: BUILT-IN STICKER, BUILT-IN LUCIDE ICON, OR EXTERNAL VECTOR ICON */}
                 {item.kind === 'sticker' && (() => {
-                  const onlineSvgUrl = item.stickerIcon ? getIconifySvgUrl(item.stickerIcon) : null;
-                  const stickerDef = !onlineSvgUrl ? getStickerById(item.stickerId) : null;
+                  const builtInIcon = item.stickerIcon ? getBuiltInIconById(item.stickerIcon) : null;
+                  const defaultIconColor = isDarkCanvas ? '#f1f5f9' : '#1e293b';
+                  const resolvedIconColor = item.color || defaultIconColor;
+                  const onlineSvgUrl =
+                    !builtInIcon && item.stickerIcon
+                      ? getIconifySvgUrl(
+                          item.stickerIcon,
+                          isMulticolorIconifyId(item.stickerIcon) ? undefined : resolvedIconColor
+                        )
+                      : null;
+                  const stickerDef = !builtInIcon && !onlineSvgUrl ? getStickerById(item.stickerId) : null;
+                  const BuiltInIconComp = builtInIcon?.component;
                   return (
                     <div className="flex h-full w-full cursor-grab items-center justify-center active:cursor-grabbing">
-                      {onlineSvgUrl ? (
+                      {BuiltInIconComp ? (
+                        <BuiltInIconComp
+                          aria-label={item.title || builtInIcon.label}
+                          strokeWidth={1.75}
+                          style={{ color: resolvedIconColor }}
+                          className="h-full w-full p-1 drop-shadow-sm"
+                        />
+                      ) : onlineSvgUrl ? (
                         <img
                           src={onlineSvgUrl}
-                          alt={item.title || 'Sticker'}
+                          alt={item.title || 'Icon'}
                           draggable={false}
                           decoding="async"
                           referrerPolicy="no-referrer"
@@ -4280,6 +4402,35 @@ export function Whiteboard({
                     title="Drag corner to resize"
                     className="pointer-events-auto absolute -bottom-2 -right-2 z-30 size-3.5 cursor-nwse-resize rounded-full border-2 border-white bg-indigo-600 shadow-md"
                   />
+
+                  {/* Direct Canvas Rotation Handle (bottom center stem + knob) */}
+                  {isRotatableKind(selectedItem.kind) && (
+                    <div className="pointer-events-none absolute -bottom-10 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center">
+                      <div className="h-3.5 w-0.5 bg-indigo-500/80" />
+                      <button
+                        type="button"
+                        onPointerDown={(e) => handleItemPointerDown(e, selectedItem, 'rotate')}
+                        onDoubleClick={(e) => {
+                          e.stopPropagation();
+                          lockedToolbarAnchorRef.current = null;
+                          updateItem(selectedItem.id, { rotation: 0 }, { recordUndo: true });
+                        }}
+                        aria-label="Drag to rotate (double-click to reset)"
+                        title="Drag to rotate (Shift: 15° snap · Double-click: reset 0°)"
+                        className="pointer-events-auto grid size-6 cursor-grab place-items-center rounded-full border-2 border-white bg-indigo-600 text-white shadow-md transition-transform hover:scale-110 active:cursor-grabbing"
+                      >
+                        <RotateCw className="size-3" />
+                      </button>
+                      {liveRotateAngle !== null && (
+                        <span
+                          style={{ transform: `rotate(${-liveRotateAngle}deg)` }}
+                          className="pointer-events-none mt-1.5 rounded-md bg-slate-900/95 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white shadow-md ring-1 ring-white/15"
+                        >
+                          {liveRotateAngle}°
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -5239,44 +5390,108 @@ export function Whiteboard({
                 </div>
               )}
 
-              {/* Rotate Controls for Stickers, Sticky Notes, Shapes & Drawings */}
-              {(selectedItem.kind === 'sticker' ||
-                selectedItem.kind === 'sticky' ||
-                selectedItem.kind === 'shape' ||
-                selectedItem.kind === 'drawing') && (
-                <div className={`flex items-center gap-0.5 border-r pr-1.5 ${themePreset.borderClass}`}>
-                  <Tooltip content="Rotate left" side={selectionToolbarAnchor.tooltipSide} tone={canvasTooltipTone}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateItem(
-                          selectedItem.id,
-                          { rotation: Math.max(-45, (selectedItem.rotation || 0) - 8) },
-                          { recordUndo: true }
-                        )
-                      }
-                      className={`grid size-7 cursor-pointer place-items-center rounded-lg transition-colors ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
+              {/* Icon Color Swatches for Built-in Lucide & Monochrome Vector Icons */}
+              {selectedItem.kind === 'sticker' &&
+                selectedItem.stickerIcon &&
+                (getBuiltInIconById(selectedItem.stickerIcon) ||
+                  !isMulticolorIconifyId(selectedItem.stickerIcon)) && (
+                  <div className={`flex items-center gap-1 border-r pr-2 ${themePreset.borderClass}`}>
+                    {ICON_COLOR_SWATCHES.map((swatch) => {
+                      const active = (selectedItem.color || '') === swatch.value;
+                      const previewBg =
+                        swatch.value || (isDarkCanvas ? '#f1f5f9' : '#1e293b');
+                      return (
+                        <Tooltip
+                          key={swatch.id}
+                          content={`Color: ${swatch.label}`}
+                          side={selectionToolbarAnchor.tooltipSide}
+                          tone={canvasTooltipTone}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateItem(
+                                selectedItem.id,
+                                { color: swatch.value || undefined },
+                                { recordUndo: true }
+                              )
+                            }
+                            aria-label={`Set icon color ${swatch.label}`}
+                            style={{ backgroundColor: previewBg }}
+                            className={`size-4.5 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
+                              active
+                                ? `ring-2 ring-indigo-500 ring-offset-1 ${themePreset.ringOffsetClass}`
+                                : 'border-black/15 dark:border-white/20'
+                            }`}
+                          />
+                        </Tooltip>
+                      );
+                    })}
+                  </div>
+                )}
+
+              {/* Rotate Controls for Stickers, Sticky Notes, Shapes & Drawings (locked toolbar anchor prevents jumping) */}
+              {isRotatableKind(selectedItem.kind) && (() => {
+                const currentRot = Math.round(selectedItem.rotation || 0);
+                const applyToolbarRotation = (nextDeg: number) => {
+                  if (selectionToolbarAnchor) {
+                    lockedToolbarAnchorRef.current = {
+                      itemId: selectedItem.id,
+                      viewportKey: `${viewport.x}|${viewport.y}|${viewport.zoom}|${canvasSize.width}|${canvasSize.height}`,
+                      boxKey: `${selectedItem.x}|${selectedItem.y}|${selectedItem.width}|${selectedItem.height}`,
+                      anchor: selectionToolbarAnchor,
+                    };
+                  }
+                  updateItem(
+                    selectedItem.id,
+                    { rotation: normalizeRotationDeg(nextDeg) },
+                    { recordUndo: true }
+                  );
+                };
+                return (
+                  <div className={`flex items-center gap-0.5 border-r pr-1.5 ${themePreset.borderClass}`}>
+                    <Tooltip content="Rotate left 15°" side={selectionToolbarAnchor.tooltipSide} tone={canvasTooltipTone}>
+                      <button
+                        type="button"
+                        aria-label="Rotate left 15 degrees"
+                        onClick={() => applyToolbarRotation(currentRot - 15)}
+                        className={`grid size-7 cursor-pointer place-items-center rounded-lg transition-colors ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
+                      >
+                        <RotateCcw className="size-3.5" />
+                      </button>
+                    </Tooltip>
+                    <Tooltip
+                      content={currentRot === 0 ? 'Rotation: 0°' : 'Click to reset rotation to 0°'}
+                      side={selectionToolbarAnchor.tooltipSide}
+                      tone={canvasTooltipTone}
                     >
-                      <RotateCcw className="size-3.5" />
-                    </button>
-                  </Tooltip>
-                  <Tooltip content="Rotate right" side={selectionToolbarAnchor.tooltipSide} tone={canvasTooltipTone}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateItem(
-                          selectedItem.id,
-                          { rotation: Math.min(45, (selectedItem.rotation || 0) + 8) },
-                          { recordUndo: true }
-                        )
-                      }
-                      className={`grid size-7 cursor-pointer place-items-center rounded-lg transition-colors ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
-                    >
-                      <RotateCw className="size-3.5" />
-                    </button>
-                  </Tooltip>
-                </div>
-              )}
+                      <button
+                        type="button"
+                        disabled={currentRot === 0}
+                        onClick={() => applyToolbarRotation(0)}
+                        aria-label={`Reset rotation from ${currentRot} degrees to 0`}
+                        className={`h-7 min-w-9 rounded-lg px-1.5 font-mono text-[11px] font-semibold transition-colors ${
+                          currentRot === 0
+                            ? `${themePreset.mutedTextClass} cursor-default opacity-60`
+                            : `cursor-pointer ${themePreset.activeClass}`
+                        }`}
+                      >
+                        {currentRot}°
+                      </button>
+                    </Tooltip>
+                    <Tooltip content="Rotate right 15°" side={selectionToolbarAnchor.tooltipSide} tone={canvasTooltipTone}>
+                      <button
+                        type="button"
+                        aria-label="Rotate right 15 degrees"
+                        onClick={() => applyToolbarRotation(currentRot + 15)}
+                        className={`grid size-7 cursor-pointer place-items-center rounded-lg transition-colors ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
+                      >
+                        <RotateCw className="size-3.5" />
+                      </button>
+                    </Tooltip>
+                  </div>
+                );
+              })()}
 
               {/* Layer Order: Bring to Front / Send to Back */}
               <div className={`flex items-center gap-0.5 border-r pr-1.5 ${themePreset.borderClass}`}>
@@ -6073,14 +6288,14 @@ export function Whiteboard({
                 </button>
               </Tooltip>
 
-              <Tooltip content="Stickers & GIFs (K)" side="top" tone={canvasTooltipTone}>
+              <Tooltip content="Stickers, Icons & GIFs (K)" side="top" tone={canvasTooltipTone}>
                 <button
                   type="button"
                   onClick={() => {
                     setTool('select');
                     setActivePopover((p) => (p === 'stickers' ? null : 'stickers'));
                   }}
-                  aria-label="Stickers and GIFs"
+                  aria-label="Stickers, icons, and GIFs"
                   className={`grid size-9 cursor-pointer place-items-center rounded-xl transition-colors ${
                     activePopover === 'stickers'
                       ? themePreset.activeClass

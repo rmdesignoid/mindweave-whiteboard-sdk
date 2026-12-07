@@ -51,9 +51,49 @@ export function sanitizeIconifyIconId(raw: string | null | undefined): string | 
   return SAFE_ICONIFY_ID_REGEX.test(trimmed) ? trimmed : null;
 }
 
-export function getIconifySvgUrl(iconId: string | null | undefined): string | null {
+const MULTICOLOR_ICONIFY_PREFIXES = new Set([
+  'twemoji',
+  'noto',
+  'noto-v1',
+  'fluent-emoji',
+  'fluent-emoji-flat',
+  'openmoji',
+  'emojione',
+  'emojione-v1',
+  'fxemoji',
+  'streamline-emojis',
+  'flat-color-icons',
+  'logos',
+  'vscode-icons',
+  'skill-icons',
+  'circle-flags',
+  'flag',
+]);
+
+const SAFE_HEX_COLOR_REGEX = /^#[0-9a-fA-F]{3,8}$/;
+
+export function isMulticolorIconifyId(raw: string | null | undefined): boolean {
+  const safeId = sanitizeIconifyIconId(raw);
+  if (!safeId) return false;
+  const [prefix] = safeId.split(':');
+  return MULTICOLOR_ICONIFY_PREFIXES.has(prefix);
+}
+
+export function getIconifySvgUrl(
+  iconId: string | null | undefined,
+  colorHex?: string | null
+): string | null {
   const safeId = sanitizeIconifyIconId(iconId);
   if (!safeId) return null;
   const [prefix, name] = safeId.split(':');
-  return `https://api.iconify.design/${encodeURIComponent(prefix)}/${encodeURIComponent(name)}.svg`;
+  const base = `https://api.iconify.design/${encodeURIComponent(prefix)}/${encodeURIComponent(name)}.svg`;
+  if (
+    colorHex &&
+    SAFE_HEX_COLOR_REGEX.test(colorHex) &&
+    !MULTICOLOR_ICONIFY_PREFIXES.has(prefix)
+  ) {
+    return `${base}?color=${encodeURIComponent(colorHex)}`;
+  }
+  return base;
 }
+
