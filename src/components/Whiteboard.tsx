@@ -47,8 +47,10 @@ import {
   buildArrowHeadPath,
   computeArrowGeometry,
   findNearestSnapAnchor,
+  getAnchorWorldPoint,
   getArrowStrokeDasharray,
   getElementAnchorPoints,
+  isConnectableItem,
   projectMidpointToCurveOffset,
   resolveArrowEndpoints,
   type AnchorSnapTarget,
@@ -86,6 +88,7 @@ import {
   STICKY_NOTE_COLORS,
 } from '../lib/whiteboardStickers.js';
 import type {
+  WhiteboardArrowBinding,
   WhiteboardArrowData,
   WhiteboardProps,
   WhiteboardFontSize,
@@ -195,6 +198,10 @@ export function Whiteboard({
 
   // Arrow creation, endpoint dragging, magnetic snap, and live bound-arrow tracking
   const [arrowHoverSnap, setArrowHoverSnap] = useState<AnchorSnapTarget | null>(null);
+  const [pendingConnector, setPendingConnector] = useState<{
+    source: WhiteboardArrowBinding;
+    pageId: string;
+  } | null>(null);
   const [liveArrowDraft, setLiveArrowDraft] = useState<WhiteboardArrowData | null>(null);
   const [liveArrowEdit, setLiveArrowEdit] = useState<{
     id: string;
@@ -376,6 +383,12 @@ export function Whiteboard({
     }
   }, [tool]);
 
+  const resetConnector = useCallback(() => {
+    setPendingConnector(null);
+    setLiveArrowDraft(null);
+    setArrowHoverSnap(null);
+  }, []);
+
   // Multi-board page computation (backward-compatible with boards lacking page records)
   const boardPages = useMemo<WhiteboardPageInfo[]>(() => {
     const all = Object.values(items);
@@ -421,6 +434,17 @@ export function Whiteboard({
     const page = boardPages.find((p) => p.id === activePageId) || boardPages[0];
     return page ? page.items : [];
   }, [activePageId, boardPages]);
+
+  useEffect(() => {
+    if (!pendingConnector) return;
+    const hasSource = activePageItems.some(
+      (item) => item.id === pendingConnector.source.itemId && isConnectableItem(item)
+    );
+    if (tool !== 'arrow' || !canEdit || activePageId !== pendingConnector.pageId || !hasSource) {
+      resetConnector();
+      if (tool === 'arrow') setTool('select');
+    }
+  }, [activePageId, activePageItems, canEdit, pendingConnector, resetConnector, tool]);
 
   const getItemsForPage = useCallback((targetPageId: string): WhiteboardItemRecord[] => {
     const all = Object.values(itemsRef.current);
@@ -1598,8 +1622,16 @@ export function Whiteboard({
         }
         if (tool === 'pencil' || tool === 'arrow') {
           setTool('select');
+          setPendingConnector(null);
           setArrowHoverSnap(null);
           setLiveArrowDraft(null);
+          if (dragRef.current?.mode === 'arrow-create') {
+            dragRef.current.liveArrowData = undefined;
+            if (dragRafRef.current !== null) {
+              window.cancelAnimationFrame(dragRafRef.current);
+              dragRafRef.current = null;
+            }
+          }
           return;
         }
         if (editingTextIdRef.current) {
@@ -1937,60 +1969,131 @@ export function Whiteboard({
     [getItemsForPage]
   );
 
+  const createArrowDraft = (start: Point2D, snap: AnchorSnapTarget | null): WhiteboardArrowData => ({
+    startX: start.x,
+    startY: start.y,
+    endX: start.x,
+    endY: start.y,
+    curveType: 'straight',
+    curveOffset: 0,
+    strokeStyle: 'solid',
+    headStyle: 'end',
+    startBinding: snap ? { itemId: snap.itemId, anchor: snap.anchor } : undefined,
+  });
+
+  const commitArrowDraft = (draft: WhiteboardArrowData) => {
+    const geom = computeArrowGeometry(draft, itemsRef.current);
+    addItem({
+      kind: 'arrow',
+      ...geom.bounds,
+      strokeColor: '#4f46e5',
+      strokeWidth: 3,
+      arrowData: {
+        ...draft,
+        startX: geom.start.x,
+        startY: geom.start.y,
+        endX: geom.end.x,
+        endY: geom.end.y,
+      },
+      text: '',
+    });
+    resetConnector();
+    setTool('select');
+  };
+
+  const armConnector = (draft: WhiteboardArrowData, source: WhiteboardArrowBinding) => {
+    setPendingConnector({ source, pageId: activePageIdRef.current });
+    setLiveArrowDraft({ ...draft, endX: draft.startX, endY: draft.startY, endBinding: undefined });
+    setArrowHoverSnap(null);
+    setActivePopover(null);
+    setTool('arrow');
+    canvasRef.current?.focus({ preventScroll: true });
+  };
+
+  const getConnectorTarget = (point: Point2D, altKey: boolean) => {
+    if (altKey || !pendingConnector || pendingConnector.pageId !== activePageIdRef.current) return null;
+    return findNearestSnapAnchor(
+      point,
+      getItemsForPage(pendingConnector.pageId),
+      viewportRef.current.zoom,
+      new Set([pendingConnector.source.itemId])
+    );
+  };
+
+  const beginArrowDrag = (
+    e: ReactPointerEvent<HTMLElement>,
+    start: Point2D,
+    snap: AnchorSnapTarget | null
+  ) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const vp = viewportRef.current;
+    const draft = createArrowDraft(start, snap);
+    setSelectedId(null);
+    setEditingTextId(null);
+    setInteractiveEmbedId(null);
+    setActivePopover(null);
+    setArrowHoverSnap(snap);
+    setLiveArrowDraft(draft);
+
+    dragRef.current = {
+      mode: 'arrow-create',
+      pointerId: e.pointerId,
+      captured: true,
+      liveArrowData: draft,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origVpX: vp.x,
+      origVpY: vp.y,
+      origItemX: 0,
+      origItemY: 0,
+      origW: 0,
+      origH: 0,
+      origRotation: 0,
+      liveX: 0,
+      liveY: 0,
+      liveW: 0,
+      liveH: 0,
+      moved: false,
+    };
+    setTool('arrow');
+    canvas.focus({ preventScroll: true });
+    canvas.setPointerCapture(e.pointerId);
+  };
+
   const handleCanvasPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    // Interactive straight / curved arrow drawing mode with magnetic anchor snapping
     if (tool === 'arrow' && canEdit && !spacePressed && e.button === 0) {
       const el = canvasRef.current;
-      if (!el) return;
+      if (!el || dragRef.current) return;
       const rect = el.getBoundingClientRect();
       const vp = viewportRef.current;
-      const worldPt: Point2D = {
+      const point = {
         x: Math.round(((e.clientX - rect.left - vp.x) / vp.zoom) * 10) / 10,
         y: Math.round(((e.clientY - rect.top - vp.y) / vp.zoom) * 10) / 10,
       };
-      const pageItems = getItemsForPage(activePageIdRef.current);
-      const snap = e.altKey ? null : findNearestSnapAnchor(worldPt, pageItems, vp.zoom);
-      const startPt = snap ? { x: snap.x, y: snap.y } : worldPt;
-      const draft: WhiteboardArrowData = {
-        startX: startPt.x,
-        startY: startPt.y,
-        endX: startPt.x,
-        endY: startPt.y,
-        curveType: 'straight',
-        curveOffset: 0,
-        strokeStyle: 'solid',
-        headStyle: 'end',
-        startBinding: snap ? { itemId: snap.itemId, anchor: snap.anchor } : undefined,
-      };
 
-      setSelectedId(null);
-      setEditingTextId(null);
-      setInteractiveEmbedId(null);
-      setActivePopover(null);
-      setArrowHoverSnap(snap);
-      setLiveArrowDraft(draft);
+      if (pendingConnector) {
+        const hasSource = getItemsForPage(activePageIdRef.current)
+          .some((item) => item.id === pendingConnector.source.itemId && isConnectableItem(item));
+        const target = hasSource ? getConnectorTarget(point, e.altKey) : null;
+        if (target && liveArrowDraft) {
+          commitArrowDraft({
+            ...liveArrowDraft,
+            endX: target.x,
+            endY: target.y,
+            endBinding: { itemId: target.itemId, anchor: target.anchor },
+          });
+        } else {
+          resetConnector();
+          setTool('select');
+        }
+        return;
+      }
 
-      dragRef.current = {
-        mode: 'arrow-create',
-        pointerId: e.pointerId,
-        captured: true,
-        liveArrowData: draft,
-        startClientX: e.clientX,
-        startClientY: e.clientY,
-        origVpX: vp.x,
-        origVpY: vp.y,
-        origItemX: 0,
-        origItemY: 0,
-        origW: 0,
-        origH: 0,
-        origRotation: 0,
-        liveX: 0,
-        liveY: 0,
-        liveW: 0,
-        liveH: 0,
-        moved: false,
-      };
-      (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+      const snap = e.altKey
+        ? null
+        : findNearestSnapAnchor(point, getItemsForPage(activePageIdRef.current), vp.zoom);
+      beginArrowDrag(e, snap ?? point, snap);
       return;
     }
 
@@ -2356,13 +2459,20 @@ export function Whiteboard({
     const drag = dragRef.current;
     if (!drag) {
       if (tool === 'arrow' && canEdit && el) {
-        const snap = e.altKey
-          ? null
-          : findNearestSnapAnchor(
-              { x: worldX, y: worldY },
-              getItemsForPage(activePageIdRef.current),
-              viewportRef.current.zoom
+        const point = { x: worldX, y: worldY };
+        const snap = pendingConnector
+          ? getConnectorTarget(point, e.altKey)
+          : e.altKey ? null : findNearestSnapAnchor(
+              point, getItemsForPage(activePageIdRef.current), viewportRef.current.zoom
             );
+        if (pendingConnector) {
+          setLiveArrowDraft((draft) => draft && {
+            ...draft,
+            endX: snap?.x ?? point.x,
+            endY: snap?.y ?? point.y,
+            endBinding: snap ? { itemId: snap.itemId, anchor: snap.anchor } : undefined,
+          });
+        }
         setArrowHoverSnap((prev) => {
           if (!prev && !snap) return prev;
           if (prev && snap && prev.itemId === snap.itemId && prev.anchor === snap.anchor) {
@@ -2802,7 +2912,8 @@ export function Whiteboard({
 
   };
 
-  const handleCanvasPointerUp = () => {
+  const handleCanvasPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragRef.current?.pointerId !== undefined && dragRef.current.pointerId !== e.pointerId) return;
     if (dragRafRef.current !== null) {
       window.cancelAnimationFrame(dragRafRef.current);
       dragRafRef.current = null;
@@ -2841,38 +2952,20 @@ export function Whiteboard({
 
     if (drag?.mode === 'arrow-create') {
       const draft = drag.liveArrowData;
-      setLiveArrowDraft(null);
-      if (draft) {
-        const len = Math.hypot(draft.endX - draft.startX, draft.endY - draft.startY);
-        const finalArrowData: WhiteboardArrowData =
-          !drag.moved || len < 14
-            ? {
-                ...draft,
-                endX: Math.round((draft.startX + 180) * 10) / 10,
-                endY: draft.startY,
-                endBinding: undefined,
-              }
-            : draft;
-        const geom = computeArrowGeometry(finalArrowData, itemsRef.current);
-        addItem({
-          kind: 'arrow',
-          x: geom.bounds.x,
-          y: geom.bounds.y,
-          width: geom.bounds.width,
-          height: geom.bounds.height,
-          strokeColor: '#4f46e5',
-          strokeWidth: 3,
-          arrowData: {
-            ...finalArrowData,
-            startX: geom.start.x,
-            startY: geom.start.y,
-            endX: geom.end.x,
-            endY: geom.end.y,
-          },
-          text: '',
-        });
-        setTool('select');
+      if (!draft || e.type === 'pointercancel') {
+        resetConnector();
+        return;
       }
+      const len = Math.hypot(draft.endX - draft.startX, draft.endY - draft.startY);
+      if (!drag.moved || len < 14) {
+        if (draft.startBinding) {
+          armConnector(draft, draft.startBinding);
+          return;
+        }
+        commitArrowDraft({ ...draft, endX: draft.startX + 180, endY: draft.startY, endBinding: undefined });
+        return;
+      }
+      commitArrowDraft(draft);
       return;
     }
 
@@ -3533,6 +3626,13 @@ export function Whiteboard({
       {/* Infinite Pan & Zoom Canvas */}
       <div
         ref={canvasRef}
+        tabIndex={-1}
+        onContextMenu={(e) => {
+          if (!pendingConnector) return;
+          e.preventDefault();
+          resetConnector();
+          setTool('select');
+        }}
         onPointerDown={handleCanvasPointerDown}
         onPointerMove={handleCanvasPointerMove}
         onPointerUp={handleCanvasPointerUp}
@@ -4073,6 +4173,7 @@ export function Whiteboard({
                 {item.kind === 'shape' && (
                   <WhiteboardShapeItem
                     item={item}
+                    isSelected={isSelected}
                     isEditing={isEditing}
                     canEdit={canEdit}
                     isDarkCanvas={isDarkCanvas}
@@ -4143,7 +4244,7 @@ export function Whiteboard({
           {selectedItem && selectedItem.kind !== 'arrow' && (
             <div
               ref={selectionOverlayDomRef}
-              className="pointer-events-none absolute left-0 top-0 rounded-xl ring-2 ring-indigo-500 ring-offset-2 ring-offset-transparent"
+              className={`pointer-events-none absolute left-0 top-0 ${selectedItem.kind === 'shape' ? '' : 'rounded-xl ring-2 ring-indigo-500 ring-offset-2 ring-offset-transparent'}`}
               style={{
                 transform: `translate3d(${selectedItem.x}px, ${selectedItem.y}px, 0) rotate(${selectedItem.rotation || 0}deg)`,
                 width: selectedItem.width,
@@ -4197,6 +4298,42 @@ export function Whiteboard({
                     title="Drag corner to resize"
                     className="pointer-events-auto absolute -bottom-2 -right-2 z-30 size-3.5 cursor-nwse-resize rounded-full border-2 border-white bg-indigo-600 shadow-md"
                   />
+
+                  {tool === 'select' && !spacePressed && !isDraggingItem && isConnectableItem(selectedItem) &&
+                    ([
+                      { anchor: 'top', position: 'left-1/2 top-0', x: 0, y: -16 },
+                      { anchor: 'right', position: 'left-full top-1/2', x: 16, y: 0 },
+                      { anchor: 'bottom', position: 'left-1/2 top-full', x: 0, y: -16 },
+                      { anchor: 'left', position: 'left-0 top-1/2', x: -16, y: 0 },
+                    ] as const).map(({ anchor, position, x, y }) => {
+                      const snap = { ...getAnchorWorldPoint(selectedItem, anchor), itemId: selectedItem.id, anchor };
+                      const invZoom = 1 / viewport.zoom;
+                      return (
+                        <button
+                          key={anchor}
+                          type="button"
+                          aria-label={`Connect from ${anchor}`}
+                          title="Click or drag to connect"
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            if (e.button !== 0 || dragRef.current) return;
+                            e.preventDefault();
+                            beginArrowDrag(e, snap, snap);
+                          }}
+                          onClick={(e) => {
+                            if (e.detail !== 0) return;
+                            setSelectedId(null);
+                            armConnector(createArrowDraft(snap, snap), { itemId: snap.itemId, anchor });
+                          }}
+                          style={{
+                            transform: `translate(-50%, -50%) translate(${x * invZoom}px, ${y * invZoom}px) scale(${invZoom})`,
+                          }}
+                          className={`pointer-events-auto absolute z-30 grid size-5 cursor-crosshair place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-indigo-500 ${position}`}
+                        >
+                          <span className="size-3 rounded-full border-2 border-white bg-indigo-600 shadow-sm" />
+                        </button>
+                      );
+                    })}
 
                   {/* Direct Canvas Rotation Handle (bottom center stem + knob) */}
                   {isRotatableKind(selectedItem.kind) && (
@@ -4959,6 +5096,7 @@ export function Whiteboard({
 
         <WhiteboardBottomDock
           canEdit={canEdit}
+          isConnectorPending={pendingConnector !== null}
           tool={tool}
           spacePressed={spacePressed}
           activePopover={activePopover}

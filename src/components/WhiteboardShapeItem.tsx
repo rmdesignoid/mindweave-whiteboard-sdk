@@ -89,6 +89,7 @@ export function renderShapeGlyphSvg(shapeType: WhiteboardShapeType, className = 
 interface WhiteboardShapeItemProps {
   item: WhiteboardItemRecord;
   isEditing: boolean;
+  isSelected: boolean;
   canEdit: boolean;
   isDarkCanvas: boolean;
   onTextChange: (nextText: string) => void;
@@ -98,6 +99,7 @@ interface WhiteboardShapeItemProps {
 export function WhiteboardShapeItem({
   item,
   isEditing,
+  isSelected,
   canEdit,
   isDarkCanvas,
   onTextChange,
@@ -118,8 +120,9 @@ export function WhiteboardShapeItem({
 
   const shapeType: WhiteboardShapeType = item.shapeType || 'rounded';
   const fill = item.fillColor || '#e0e7ff';
-  const stroke = item.strokeColor || '#4f46e5';
-  const strokeWidth = item.strokeWidth ?? 2.5;
+  const baseStrokeWidth = item.strokeWidth ?? 2.5;
+  const stroke = isSelected ? (isDarkCanvas ? '#818cf8' : '#4f46e5') : (item.strokeColor || '#4f46e5');
+  const strokeWidth = isSelected ? Math.max(2.75, baseStrokeWidth + 0.75) : baseStrokeWidth;
   const textColor =
     fill === 'transparent'
       ? isDarkCanvas
@@ -129,7 +132,7 @@ export function WhiteboardShapeItem({
       ? '#f8fafc'
       : '#0f172a';
 
-  const pad = Math.max(3, strokeWidth);
+  const pad = Math.max(3, baseStrokeWidth);
   const w = Math.max(40, item.width);
   const h = Math.max(40, item.height);
 

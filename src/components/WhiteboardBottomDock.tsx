@@ -39,6 +39,7 @@ interface DockToolEntry {
 
 export interface WhiteboardBottomDockProps {
   canEdit: boolean;
+  isConnectorPending: boolean;
   tool: DockToolMode;
   spacePressed: boolean;
   activePopover: DockPopoverMode;
@@ -64,6 +65,7 @@ export interface WhiteboardBottomDockProps {
 
 export function WhiteboardBottomDock({
   canEdit,
+  isConnectorPending,
   tool,
   spacePressed,
   activePopover,
@@ -359,8 +361,11 @@ export function WhiteboardBottomDock({
             className={`absolute bottom-20 left-1/2 z-30 flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl border px-3 py-1.5 backdrop-blur-xl ${floatingIslandClass}`}
           >
             <ArrowUpRight className="size-3.5 shrink-0 text-indigo-500" />
-            <span className={`text-center text-[11px] font-medium ${themePreset.mutedTextClass}`}>
-              Drag to draw or connect · Alt for free draw
+            <span
+              role={isConnectorPending ? 'status' : undefined}
+              className={`text-center text-[11px] font-medium ${themePreset.mutedTextClass}`}
+            >
+              {isConnectorPending ? 'Click a destination element to connect' : 'Drag to draw or connect · Alt for free draw'}
             </span>
             <div className={`h-4 w-px ${themePreset.dividerClass}`} />
             <button
@@ -368,7 +373,7 @@ export function WhiteboardBottomDock({
               onClick={() => onSelectTool('select')}
               className={`cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${themePreset.mutedTextClass} ${themePreset.hoverClass}`}
             >
-              Done
+              {isConnectorPending ? 'Cancel connection' : 'Done'}
             </button>
           </motion.div>
         )}
