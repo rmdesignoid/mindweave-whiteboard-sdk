@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import type { WhiteboardItemRecord, WhiteboardShapeType } from '../types/whiteboard.js';
+import { useLayoutEffect, useRef } from 'react';
+import type { WhiteboardFontSize, WhiteboardItemRecord, WhiteboardShapeType } from '../types/whiteboard.js';
 
 export const SHAPE_OPTIONS: Array<{
   type: WhiteboardShapeType;
@@ -36,6 +36,13 @@ export const SHAPE_STROKE_SWATCHES = [
   '#334155',
   '#f8fafc',
 ] as const;
+
+const SHAPE_FONT_SIZE_CLASS: Record<WhiteboardFontSize, string> = {
+  sm: 'text-[13px]',
+  md: 'text-[15px]',
+  lg: 'text-[18px]',
+  xl: 'text-[22px]',
+};
 
 function isDarkHex(hex?: string): boolean {
   if (!hex || hex === 'transparent' || !/^#[0-9a-fA-F]{6}$/.test(hex)) return false;
@@ -106,24 +113,29 @@ export function WhiteboardShapeItem({
   onStopEditing,
 }: WhiteboardShapeItemProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  useEffect(() => {
-    if (!isEditing || !canEdit) return;
-    window.requestAnimationFrame(() => {
-      const el = textareaRef.current;
-      if (el) {
-        el.focus({ preventScroll: true });
-        const len = el.value.length;
-        el.setSelectionRange(len, len);
-      }
-    });
+
+  useLayoutEffect(() => {
+    if (!canEdit || !isEditing) return;
+    const input = textareaRef.current;
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    const end = input.value.length;
+    input.setSelectionRange(end, end);
   }, [canEdit, isEditing]);
+
+  useLayoutEffect(() => {
+    const input = textareaRef.current;
+    if (!input) return;
+    input.style.height = '0px';
+    input.style.height = `${Math.max(24, input.scrollHeight)}px`;
+  }, [isEditing, canEdit, item.text, item.fontSize, item.fontWeight, item.width, item.height]);
 
   const shapeType: WhiteboardShapeType = item.shapeType || 'rounded';
   const fill = item.fillColor || '#e0e7ff';
   const baseStrokeWidth = item.strokeWidth ?? 2.5;
   const stroke = isSelected ? (isDarkCanvas ? '#818cf8' : '#4f46e5') : (item.strokeColor || '#4f46e5');
   const strokeWidth = isSelected ? Math.max(2.75, baseStrokeWidth + 0.75) : baseStrokeWidth;
-  const textColor =
+  const fallbackTextColor =
     fill === 'transparent'
       ? isDarkCanvas
         ? '#f8fafc'
@@ -131,6 +143,12 @@ export function WhiteboardShapeItem({
       : isDarkHex(fill)
       ? '#f8fafc'
       : '#0f172a';
+
+  const textColor = item.color || fallbackTextColor;
+  const fontSizeClass = item.fontSize ? SHAPE_FONT_SIZE_CLASS[item.fontSize] : 'text-sm';
+  const fontWeightClass = item.fontWeight === 'normal' ? 'font-normal' : item.fontWeight === 'bold' ? 'font-bold' : 'font-semibold';
+  const textAlignClass = item.textAlign === 'left' ? 'text-left' : item.textAlign === 'right' ? 'text-right' : 'text-center';
+  const textClasses = `font-display leading-snug ${fontSizeClass} ${fontWeightClass} ${textAlignClass}`;
 
   const pad = Math.max(3, baseStrokeWidth);
   const w = Math.max(40, item.width);
@@ -235,6 +253,8 @@ export function WhiteboardShapeItem({
         {isEditing && canEdit ? (
           <textarea
             ref={textareaRef}
+            rows={1}
+            aria-label="Shape text"
             value={item.text || ''}
             maxLength={4000}
             onPointerDown={(e) => e.stopPropagation()}
@@ -251,15 +271,19 @@ export function WhiteboardShapeItem({
             }}
             placeholder="Label…"
             style={{ color: textColor }}
-            className="h-full max-h-full w-full resize-none overflow-y-auto bg-transparent text-center font-display text-sm font-semibold leading-snug focus:outline-none select-text"
+            className={`max-h-full w-full resize-none overflow-y-auto bg-transparent focus:outline-none select-text ${textClasses}`}
           />
         ) : item.text ? (
           <div
             style={{ color: textColor }}
-            className="max-h-full w-full overflow-hidden whitespace-pre-wrap break-words text-center font-display text-sm font-semibold leading-snug"
+            className={`max-h-full w-full overflow-hidden whitespace-pre-wrap break-words ${textClasses}`}
           >
             {item.text}
           </div>
+        ) : isSelected && canEdit ? (
+          <span className="pointer-events-none select-none text-center text-xs opacity-60" style={{ color: textColor }}>
+            Double-click or type…
+          </span>
         ) : null}
       </div>
     </div>

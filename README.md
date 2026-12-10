@@ -16,7 +16,7 @@ npm pack
 No aplicativo consumidor, instale o arquivo gerado pelo comando anterior.
 
 ```sh
-npm install /caminho/para/mindweave-whiteboard-sdk-0.3.0.tgz
+npm install /caminho/para/mindweave-whiteboard-sdk-0.4.0.tgz
 ```
 
 ## Incorporar o editor
@@ -54,6 +54,12 @@ export function Board({
 - `actorId` identifica o autor das alterações em `updatedBy`. O seletor de fundo faz parte do quadro. Use `defaultTheme` para escolher o fundo inicial ou passe `theme` e `onThemeChange` para controlar a preferência no aplicativo.
 - `media` aceita callbacks opcionais para prévia de links, busca de stickers online e busca paginada de GIFs. Os stickers incorporados, links simples, imagens e GIFs por URL e embeds do YouTube estão disponíveis sem fornecer callbacks. URLs externas podem carregar conteúdo dos respectivos serviços. Firebase, salas de colaboração, comentários e compartilhamento ficam a cargo do aplicativo integrador.
 
+## Interações do quadro
+
+- Use **Present board** para visualizar em tela cheia quando o navegador permitir.
+- Copie, recorte e cole elementos entre quadros montados na mesma página. Setas copiadas com seus elementos preservam as conexões.
+- Arraste ou cole imagens do dispositivo no canvas. Para texto, notas e formas, selecione a ferramenta e clique no ponto desejado.
+
 ## SVGs animados e GIPHY
 
 Os stickers animados ficam na aba **Animated** em **Stickers & GIFs**. Eles vêm no pacote e respeitam a preferência de movimento reduzido.
@@ -85,7 +91,7 @@ Sem `media.giphy`, o SDK aceita GIFs por URL e o callback `media.searchGifs` par
 Na pasta `examples/react-consumer`, instale o pacote gerado na raiz do SDK.
 
 ```sh
-npm install --no-save --package-lock=false ../../mindweave-whiteboard-sdk-0.3.0.tgz
+npm install --no-save --package-lock=false ../../mindweave-whiteboard-sdk-0.4.0.tgz
 npm run build
 npm run dev
 ```

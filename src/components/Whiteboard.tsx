@@ -7,6 +7,7 @@ import {
   useState,
   type ChangeEvent,
   type FormEvent,
+  type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -29,6 +30,7 @@ import {
   Link2,
   Loader2,
   Maximize2,
+  MonitorPlay,
   Minus,
   Play,
   Plus,
@@ -121,6 +123,11 @@ type ToolMode = DockToolMode;
 type PopoverMode = DockPopoverMode;
 
 const DEFAULT_PAGE_ID = 'page_main';
+const ITEM_CLIPBOARD_TYPE = 'application/x-mindweave-whiteboard';
+const SUPPORTED_IMAGE_TYPE = /^image\/(png|jpeg|webp|gif)$/i;
+let boardClipboard: { token: string; items: WhiteboardItemRecord[] } | null = null;
+
+type Placement = { kind: 'text' | 'sticky' } | { kind: 'shape'; shape: WhiteboardShapeType };
 
 const FONT_SIZE_CLASSES: Record<WhiteboardFontSize, string> = {
   sm: 'text-sm leading-relaxed',
@@ -335,7 +342,15 @@ export function Whiteboard({
     moved: boolean;
   } | null>(null);
 
-  const canEdit = !readOnly;
+  const [isPresenting, setIsPresenting] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const presentationButtonRef = useRef<HTMLButtonElement>(null);
+  const shortcutsButtonRef = useRef<HTMLButtonElement>(null);
+  const [placement, setPlacement] = useState<Placement | null>(null);
+  const [imageDragOver, setImageDragOver] = useState(false);
+  const [mediaFeedback, setMediaFeedback] = useState('');
+  const imageDragDepth = useRef(0);
+  const canEdit = !readOnly && !isPresenting;
   const themePreset = useMemo(() => getCanvasThemePreset(theme), [theme]);
 
   useEffect(() => {
@@ -463,9 +478,9 @@ export function Whiteboard({
   }, []);
 
   // Highest zIndex helper scoped to active page
-  const getNextZIndex = useCallback(() => {
+  const getNextZIndex = useCallback((pageId = activePageIdRef.current) => {
     let max = 1;
-    for (const item of getItemsForPage(activePageIdRef.current)) {
+    for (const item of getItemsForPage(pageId)) {
       if (item.zIndex > max) max = item.zIndex;
     }
     return max + 1;
@@ -535,6 +550,7 @@ export function Whiteboard({
     (pageId: string) => {
       if (pageId === activePageIdRef.current) return;
       setActivePageId(pageId);
+      setPlacement(null);
       setSelectedId(null);
       setEditingTextId(null);
       setInteractiveEmbedId(null);
@@ -543,6 +559,49 @@ export function Whiteboard({
     },
     [fitToView]
   );
+
+  const stopPresentation = useCallback(() => {
+    const root = rootRef.current;
+    setIsPresenting(false);
+    setTool('select');
+    if (root && root.ownerDocument.fullscreenElement === root) {
+      void root.ownerDocument.exitFullscreen().catch(() => {});
+    }
+    presentationButtonRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const startPresentation = () => {
+    const root = rootRef.current;
+    if (!root) return;
+    setIsPresenting(true);
+    setTool('hand');
+    setSelectedId(null);
+    setEditingTextId(null);
+    setInteractiveEmbedId(null);
+    setPlacement(null);
+    resetConnector();
+    setActivePopover(null);
+    setElementsPanelOpen(false);
+    setBackgroundPickerOpen(false);
+    setShortcutsOpen(false);
+    root.focus({ preventScroll: true });
+    if (root.requestFullscreen && !root.ownerDocument.fullscreenElement) {
+      void root.requestFullscreen().then(() => fitToView(), () => fitToView());
+    } else {
+      window.requestAnimationFrame(() => fitToView());
+    }
+  };
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !isPresenting) return;
+    const ownerDocument = root.ownerDocument;
+    const onFullscreenChange = () => {
+      if (!ownerDocument.fullscreenElement) stopPresentation();
+    };
+    ownerDocument.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => ownerDocument.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, [isPresenting, stopPresentation]);
 
   const handleCreatePage = useCallback(() => {
     if (!canEdit) return;
@@ -821,7 +880,7 @@ export function Whiteboard({
         ...partial,
         pageId: partial.pageId || activePageIdRef.current,
         id,
-        zIndex: getNextZIndex(),
+        zIndex: getNextZIndex(partial.pageId),
         updatedBy: actorId,
         updatedAtMs: Date.now(),
       };
@@ -976,12 +1035,12 @@ export function Whiteboard({
     setInteractiveEmbedId((curr) => (curr && ids.includes(curr) ? null : curr));
   }, [canEdit, detachArrowsBoundTo, pushUndoSnapshot]);
 
-  const duplicateSelectedItems = useCallback(() => {
-    if (!canEdit) return;
-    const sources = Array.from(selectedIdsRef.current)
-      .map((id) => itemsRef.current[id])
-      .filter((it): it is WhiteboardItemRecord => Boolean(it && it.kind !== 'page'));
-    if (sources.length === 0) return;
+  const cloneSelectedItems = useCallback((
+    sources: WhiteboardItemRecord[],
+    offset: Point2D,
+    sourceMap: Record<string, WhiteboardItemRecord>
+  ) => {
+    if (!canEdit || sources.length === 0) return;
     pushUndoSnapshot();
     const now = Date.now();
     let nextZ = getNextZIndex();
@@ -994,13 +1053,13 @@ export function Whiteboard({
       const { id: _oldId, zIndex: _oldZ, updatedBy: _u, updatedAtMs: _t, ...rest } = src;
       const newId = idRemap.get(src.id) || createId('item');
       if (src.kind === 'arrow' && src.arrowData) {
-        const { start, end } = resolveArrowEndpoints(src.arrowData, itemsRef.current);
+        const { start, end } = resolveArrowEndpoints(src.arrowData, sourceMap);
         const nextArrowData: WhiteboardArrowData = {
           ...src.arrowData,
-          startX: Math.round((start.x + 28) * 10) / 10,
-          startY: Math.round((start.y + 28) * 10) / 10,
-          endX: Math.round((end.x + 28) * 10) / 10,
-          endY: Math.round((end.y + 28) * 10) / 10,
+          startX: Math.round((start.x + offset.x) * 10) / 10,
+          startY: Math.round((start.y + offset.y) * 10) / 10,
+          endX: Math.round((end.x + offset.x) * 10) / 10,
+          endY: Math.round((end.y + offset.y) * 10) / 10,
           startBinding:
             src.arrowData.startBinding && idRemap.has(src.arrowData.startBinding.itemId)
               ? {
@@ -1016,11 +1075,11 @@ export function Whiteboard({
                 }
               : undefined,
         };
-        const geom = computeArrowGeometry(nextArrowData, itemsRef.current);
+        const geom = computeArrowGeometry(nextArrowData, sourceMap);
         return {
           ...rest,
           id: newId,
-          pageId: src.pageId || activePageIdRef.current,
+          pageId: activePageIdRef.current,
           x: geom.bounds.x,
           y: geom.bounds.y,
           width: geom.bounds.width,
@@ -1034,9 +1093,9 @@ export function Whiteboard({
       return {
         ...rest,
         id: newId,
-        pageId: src.pageId || activePageIdRef.current,
-        x: src.x + 28,
-        y: src.y + 28,
+        pageId: activePageIdRef.current,
+        x: src.x + offset.x,
+        y: src.y + offset.y,
         zIndex: nextZ++,
         widgetData: src.widgetData
           ? (JSON.parse(JSON.stringify(src.widgetData)) as WhiteboardWidgetData)
@@ -1052,6 +1111,58 @@ export function Whiteboard({
     });
     setSelectedIds(new Set(clones.map((c) => c.id)));
   }, [canEdit, getNextZIndex, pushUndoSnapshot, actorId]);
+
+  const duplicateSelectedItems = useCallback(() => {
+    const sources = Array.from(selectedIdsRef.current)
+      .map((id) => itemsRef.current[id])
+      .filter((item): item is WhiteboardItemRecord => Boolean(item && item.kind !== 'page'));
+    cloneSelectedItems(sources, { x: 28, y: 28 }, itemsRef.current);
+  }, [cloneSelectedItems]);
+
+  const copyBoardSelection = useCallback((event: ClipboardEvent) => {
+    if (!event.clipboardData) return false;
+    const source = itemsRef.current;
+    const items = Array.from(selectedIdsRef.current)
+      .map((id) => source[id])
+      .filter((item): item is WhiteboardItemRecord => Boolean(item && item.kind !== 'page'))
+      .sort(compareWhiteboardLayerAsc)
+      .map((item) => {
+        if (!item.arrowData) return item;
+        const { start, end } = resolveArrowEndpoints(item.arrowData, source);
+        return {
+          ...item,
+          arrowData: { ...item.arrowData, startX: start.x, startY: start.y, endX: end.x, endY: end.y },
+        };
+      });
+    if (!items.length) return false;
+    const token = createId('clipboard');
+    event.clipboardData.setData(ITEM_CLIPBOARD_TYPE, token);
+    event.clipboardData.setData('text/plain', items.map((item) => item.text || item.title || item.kind).join('\n'));
+    boardClipboard = { token, items: structuredClone(items) };
+    event.preventDefault();
+    return true;
+  }, []);
+
+  const pasteBoardSelection = useCallback((event: ClipboardEvent) => {
+    const token = event.clipboardData?.getData(ITEM_CLIPBOARD_TYPE);
+    if (!token || boardClipboard?.token !== token) return false;
+    const sources = boardClipboard.items;
+    const sourceMap = Object.fromEntries(sources.map((item) => [item.id, item]));
+    const minX = Math.min(...sources.map((item) => item.x));
+    const minY = Math.min(...sources.map((item) => item.y));
+    const maxX = Math.max(...sources.map((item) => item.x + item.width));
+    const maxY = Math.max(...sources.map((item) => item.y + item.height));
+    const center = getViewportCenterWorld();
+    const samePage = sources.every((item) => itemsRef.current[item.id] && (
+      (item.pageId ?? DEFAULT_PAGE_ID) === activePageIdRef.current
+    ));
+    const offset = samePage
+      ? { x: 28, y: 28 }
+      : { x: center.x - (minX + maxX) / 2, y: center.y - (minY + maxY) / 2 };
+    cloneSelectedItems(sources, offset, sourceMap);
+    event.preventDefault();
+    return true;
+  }, [cloneSelectedItems, getViewportCenterWorld]);
 
   const handleUndo = useCallback(() => {
     if (!canEdit || past.length === 0) return;
@@ -1074,9 +1185,9 @@ export function Whiteboard({
   }, [canEdit, future]);
 
   // Quick creation actions
-  const handleAddText = useCallback(() => {
-    const center = getViewportCenterWorld();
-    const jitter = (Math.random() - 0.5) * 36;
+  const handleAddText = useCallback((point?: Point2D) => {
+    const center = point ?? getViewportCenterWorld();
+    const jitter = point ? 0 : (Math.random() - 0.5) * 36;
     addItem({
       kind: 'text',
       x: Math.round(center.x - 140 + jitter),
@@ -1093,9 +1204,9 @@ export function Whiteboard({
   }, [addItem, getViewportCenterWorld, themePreset.mode]);
 
   const handleAddSticky = useCallback(
-    (bgHex?: string) => {
-      const center = getViewportCenterWorld();
-      const jitter = (Math.random() - 0.5) * 44;
+    (bgHex?: string, point?: Point2D) => {
+      const center = point ?? getViewportCenterWorld();
+      const jitter = point ? 0 : (Math.random() - 0.5) * 44;
       const palette = bgHex
         ? getStickyPalette(bgHex)
         : STICKY_NOTE_COLORS[Object.keys(itemsRef.current).length % STICKY_NOTE_COLORS.length];
@@ -1188,10 +1299,10 @@ export function Whiteboard({
   );
 
   const handleAddShape = useCallback(
-    (shapeType: WhiteboardShapeType) => {
+    (shapeType: WhiteboardShapeType, point?: Point2D) => {
       const def = SHAPE_OPTIONS.find((s) => s.type === shapeType) || SHAPE_OPTIONS[0];
-      const center = getViewportCenterWorld();
-      const jitter = (Math.random() - 0.5) * 40;
+      const center = point ?? getViewportCenterWorld();
+      const jitter = point ? 0 : (Math.random() - 0.5) * 40;
       addItem({
         kind: 'shape',
         shapeType,
@@ -1481,6 +1592,24 @@ export function Whiteboard({
     setActivePopover(null);
   };
 
+  const insertImageFile = useCallback(async (file: File, point?: Point2D, pageId = activePageIdRef.current) => {
+    const { dataUrl, width, height } = await compressImageFileToDataUrl(file);
+    const scale = Math.min(1, 380 / Math.max(width, height, 1));
+    const cardW = Math.max(180, Math.round(width * scale));
+    const cardH = Math.max(140, Math.round(height * scale));
+    const center = point ?? getViewportCenterWorld();
+    addItem({
+      kind: 'image',
+      pageId,
+      x: Math.round(center.x - cardW / 2),
+      y: Math.round(center.y - cardH / 2),
+      width: cardW,
+      height: cardH,
+      url: dataUrl,
+      title: file.name.replace(/\.[^.]+$/, '').slice(0, 60) || 'Image',
+    }, { autoSelect: pageId === activePageIdRef.current });
+  }, [addItem, getViewportCenterWorld]);
+
   const handleUploadImageFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -1488,25 +1617,36 @@ export function Whiteboard({
     setUploadingImage(true);
     setImageError(null);
     try {
-      const { dataUrl, width, height } = await compressImageFileToDataUrl(file);
-      const scale = Math.min(1, 380 / Math.max(width, height, 1));
-      const cardW = Math.max(180, Math.round(width * scale));
-      const cardH = Math.max(140, Math.round(height * scale));
-      const center = getViewportCenterWorld();
-      addItem({
-        kind: 'image',
-        x: Math.round(center.x - cardW / 2),
-        y: Math.round(center.y - cardH / 2),
-        width: cardW,
-        height: cardH,
-        url: dataUrl,
-        title: file.name.replace(/\.[^.]+$/, '').slice(0, 60) || 'Image',
-      });
+      await insertImageFile(file);
       setActivePopover(null);
-    } catch (err) {
-      setImageError(err instanceof Error ? err.message : 'Could not process image.');
+    } catch (error) {
+      setImageError(error instanceof Error ? error.message : 'Could not process image.');
     } finally {
       setUploadingImage(false);
+    }
+  };
+
+  const handleCanvasImageDrop = async (event: ReactDragEvent<HTMLDivElement>) => {
+    if (!canEdit || !event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    setImageDragOver(false);
+    imageDragDepth.current = 0;
+    setMediaFeedback('');
+    const files = Array.from(event.dataTransfer.files).filter((file) => SUPPORTED_IMAGE_TYPE.test(file.type));
+    const pageId = activePageIdRef.current;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const { x, y, zoom } = viewportRef.current;
+    const point = { x: (event.clientX - rect.left - x) / zoom, y: (event.clientY - rect.top - y) / zoom };
+    if (!files.length) {
+      setMediaFeedback('Choose a PNG, JPG, WebP, or GIF image.');
+      return;
+    }
+    for (const [index, file] of files.entries()) {
+      try {
+        await insertImageFile(file, { x: point.x + index * 24, y: point.y + index * 24 }, pageId);
+      } catch (error) {
+        setMediaFeedback(error instanceof Error ? error.message : 'Could not process image.');
+      }
     }
   };
 
@@ -1604,6 +1744,22 @@ export function Whiteboard({
       }
 
       if (e.key === 'Escape') {
+        if (shortcutsOpen) {
+          e.preventDefault();
+          setShortcutsOpen(false);
+          shortcutsButtonRef.current?.focus({ preventScroll: true });
+          return;
+        }
+        if (placement) {
+          e.preventDefault();
+          setPlacement(null);
+          return;
+        }
+        if (isPresenting && !searchOpen) {
+          e.preventDefault();
+          stopPresentation();
+          return;
+        }
         if (compactControls && (zoomPopoverOpen || elementsPanelOpen)) {
           e.preventDefault();
           setZoomPopoverOpen(false);
@@ -1646,6 +1802,17 @@ export function Whiteboard({
       }
 
       if (isTypingTarget(e.target)) return;
+      if (isPresenting) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          const index = boardPages.findIndex(({ id }) => id === activePageIdRef.current);
+          const nextPage = boardPages[index + (e.key === 'ArrowLeft' ? -1 : 1)];
+          if (nextPage) {
+            e.preventDefault();
+            handleSelectPage(nextPage.id);
+          }
+        }
+        return;
+      }
       const isButtonInteraction = e.target instanceof Element && e.target.closest('button, a, select');
       if (isButtonInteraction && (e.code === 'Space' || e.key === 'Enter')) return;
 
@@ -1720,7 +1887,23 @@ export function Whiteboard({
         return;
       }
 
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((open) => !open);
+        return;
+      }
+
+      const selected = selectedId ? itemsRef.current[selectedId] : null;
+      if (canEdit && selected?.kind === 'shape' && e.key.length === 1 && e.key !== '?') {
+        e.preventDefault();
+        updateItem(selected.id, { text: ((selected.text || '') + e.key).slice(0, 4000) }, { recordUndo: true });
+        setEditingTextId(selected.id);
+        return;
+      }
+
       const lower = e.key.toLowerCase();
+      if (['v', 'h', 'p', 'a'].includes(lower)) setPlacement(null);
       if (lower === 'v') setTool('select');
       else if (lower === 'h') setTool('hand');
       else if (lower === 'p' && canEdit) {
@@ -1740,8 +1923,23 @@ export function Whiteboard({
       if (e.code === 'Space') setSpacePressed(false);
     };
 
+    const onCopyOrCut = (e: ClipboardEvent) => {
+      if (!isBoardEvent(e, root) || isTypingTarget(e.target) || (e.type === 'cut' && !canEdit)) return;
+      if (copyBoardSelection(e) && e.type === 'cut') deleteSelectedItems();
+    };
+
     const onPaste = (e: ClipboardEvent) => {
       if (!isBoardEvent(e, root) || !canEdit || isTypingTarget(e.target)) return;
+      if (pasteBoardSelection(e)) return;
+      const file = Array.from(e.clipboardData?.files ?? []).find((entry) => SUPPORTED_IMAGE_TYPE.test(entry.type));
+      if (file) {
+        e.preventDefault();
+        setMediaFeedback('');
+        void insertImageFile(file).catch((error) => {
+          setMediaFeedback(error instanceof Error ? error.message : 'Could not process image.');
+        });
+        return;
+      }
       const text = e.clipboardData?.getData('text')?.trim();
       if (!text) return;
 
@@ -1811,17 +2009,23 @@ export function Whiteboard({
     if (!root) return;
     root.addEventListener('keydown', onKeyDown);
     root.addEventListener('keyup', onKeyUp);
+    root.addEventListener('copy', onCopyOrCut);
+    root.addEventListener('cut', onCopyOrCut);
     root.addEventListener('paste', onPaste);
     return () => {
       root.removeEventListener('keydown', onKeyDown);
       root.removeEventListener('keyup', onKeyUp);
+      root.removeEventListener('copy', onCopyOrCut);
+      root.removeEventListener('cut', onCopyOrCut);
       root.removeEventListener('paste', onPaste);
     };
   }, [
     activePopover,
     addItem,
+    boardPages,
     canEdit,
     compactControls,
+    copyBoardSelection,
     deleteItem,
     deleteSelectedItems,
     duplicateItem,
@@ -1835,12 +2039,20 @@ export function Whiteboard({
     handleBringToFront,
     handleMoveLayerStep,
     handleRedo,
+    handleSelectPage,
     handleSendToBack,
     handleUndo,
+    insertImageFile,
+    isPresenting,
+    pasteBoardSelection,
+    placement,
     searchOpen,
     selectedId,
+    shortcutsOpen,
+    stopPresentation,
     toggleElementsPanel,
     tool,
+    updateItem,
     zoomPopoverOpen,
   ]);
 
@@ -2061,7 +2273,29 @@ export function Whiteboard({
     canvas.setPointerCapture(e.pointerId);
   };
 
+  const armPlacement = (next: Placement) => {
+    resetConnector();
+    setTool('select');
+    setSelectedId(null);
+    setEditingTextId(null);
+    setInteractiveEmbedId(null);
+    setActivePopover(null);
+    setPlacement(next);
+    canvasRef.current?.focus({ preventScroll: true });
+  };
+
   const handleCanvasPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (placement && canEdit && !spacePressed && e.button === 0) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const { x, y, zoom } = viewportRef.current;
+      const point = { x: (e.clientX - rect.left - x) / zoom, y: (e.clientY - rect.top - y) / zoom };
+      if (placement.kind === 'shape') handleAddShape(placement.shape, point);
+      else if (placement.kind === 'sticky') handleAddSticky(undefined, point);
+      else handleAddText(point);
+      setPlacement(null);
+      return;
+    }
+
     if (tool === 'arrow' && canEdit && !spacePressed && e.button === 0) {
       const el = canvasRef.current;
       if (!el || dragRef.current) return;
@@ -3458,6 +3692,7 @@ export function Whiteboard({
       aria-label={title}
       tabIndex={0}
       data-theme-mode={themePreset.mode}
+      data-presenting={isPresenting || undefined}
       onPointerDownCapture={(event) => {
         const target = event.target;
         if (!(target instanceof Element) || target.closest('.mw-whiteboard') !== event.currentTarget) return;
@@ -3531,7 +3766,17 @@ export function Whiteboard({
             >
               <Search className="size-4" />
             </button>
-            {(controlledTheme === undefined || onThemeChange) && (
+            <button
+              ref={presentationButtonRef}
+              type="button"
+              aria-label={isPresenting ? 'Exit presentation' : 'Present board'}
+              title={isPresenting ? 'Exit presentation (Esc)' : 'Present board'}
+              onClick={isPresenting ? stopPresentation : startPresentation}
+              className={`cursor-pointer rounded-xl p-2 ${isPresenting ? themePreset.activeClass : themePreset.hoverClass}`}
+            >
+              {isPresenting ? <X className="size-4" /> : <MonitorPlay className="size-4" />}
+            </button>
+            {!isPresenting && (controlledTheme === undefined || onThemeChange) && (
               <WhiteboardBackgroundPicker
                 themePreset={themePreset}
                 open={backgroundPickerOpen}
@@ -3637,10 +3882,26 @@ export function Whiteboard({
         onPointerMove={handleCanvasPointerMove}
         onPointerUp={handleCanvasPointerUp}
         onPointerCancel={handleCanvasPointerUp}
+        onDragEnter={(event) => {
+          if (!canEdit || !event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          imageDragDepth.current += 1;
+          setImageDragOver(true);
+        }}
+        onDragOver={(event) => {
+          if (!canEdit || !event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'copy';
+        }}
+        onDragLeave={() => {
+          imageDragDepth.current = Math.max(0, imageDragDepth.current - 1);
+          if (imageDragDepth.current === 0) setImageDragOver(false);
+        }}
+        onDrop={(event) => void handleCanvasImageDrop(event)}
         className={`relative flex-1 overflow-hidden ${
           tool === 'hand' || spacePressed
             ? 'cursor-grab active:cursor-grabbing'
-            : tool === 'pencil' || tool === 'arrow'
+            : tool === 'pencil' || tool === 'arrow' || placement
             ? 'cursor-crosshair'
             : 'cursor-default'
         }`}
@@ -3650,6 +3911,17 @@ export function Whiteboard({
           backgroundPosition: `${viewport.x % dotStep}px ${viewport.y % dotStep}px`,
         }}
       >
+        {imageDragOver && canEdit && (
+          <div className={`pointer-events-none absolute inset-3 z-[65] grid place-items-center rounded-2xl border-2 border-dashed border-indigo-500 ${themePreset.islandClass}`}>
+            <span role="status" className="rounded-xl px-4 py-2 text-sm font-semibold">Drop images on the canvas</span>
+          </div>
+        )}
+        {mediaFeedback && canEdit && (
+          <div role="alert" className={`absolute left-1/2 top-20 z-[65] flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-xl border px-3 py-2 text-xs ${themePreset.islandClass}`}>
+            {mediaFeedback}
+            <button type="button" aria-label="Dismiss image message" onClick={() => setMediaFeedback('')}><X className="size-4" /></button>
+          </div>
+        )}
         {/* World Layer */}
         <div
           className="pointer-events-none absolute left-0 top-0 origin-top-left"
@@ -3721,7 +3993,7 @@ export function Whiteboard({
                   willChange: isSelected ? 'transform' : undefined,
                 }}
                 className={`${
-                  tool === 'pencil' || tool === 'arrow' || item.kind === 'arrow'
+                  tool === 'pencil' || tool === 'arrow' || placement || item.kind === 'arrow'
                     ? 'pointer-events-none'
                     : 'pointer-events-auto'
                 } absolute left-0 top-0 group ${
@@ -4733,8 +5005,40 @@ export function Whiteboard({
           )}
         </div>
 
+        {!isPresenting && (
+          <div className="absolute bottom-[4.5rem] left-4 z-[55]">
+            <button
+              ref={shortcutsButtonRef}
+              type="button"
+              aria-label="Keyboard shortcuts"
+              aria-expanded={shortcutsOpen}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => setShortcutsOpen((open) => !open)}
+              className={`grid size-8 cursor-pointer place-items-center rounded-xl border text-sm font-semibold ${floatingIslandClass}`}
+            >
+              ?
+            </button>
+            {shortcutsOpen && (
+              <section
+                aria-label="Whiteboard keyboard shortcuts"
+                onPointerDown={(event) => event.stopPropagation()}
+                className={`absolute bottom-full mb-2 w-max max-w-[calc(100cqw-2rem)] rounded-xl border p-3 text-xs shadow-lg ${floatingIslandClass}`}
+              >
+                <h2 className="mb-2 font-semibold">Keyboard shortcuts</h2>
+                <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1">
+                  {[
+                    ['V', 'Select'], ['H / Space', 'Pan'], ['A', 'Arrow'], ['P', 'Pencil'],
+                    ['Ctrl / ⌘ + C, X, V', 'Copy, cut, paste'], ['Ctrl / ⌘ + F', 'Search'],
+                    ['Esc', 'Cancel or close'],
+                  ].map(([keys, label]) => <div key={keys} className="contents"><dt><kbd>{keys}</kbd></dt><dd>{label}</dd></div>)}
+                </dl>
+              </section>
+            )}
+          </div>
+        )}
+
         {/* Bottom-Right Elements / Layers Panel & Toggle */}
-        <div
+        {!isPresenting && <div
           onPointerDown={(e) => e.stopPropagation()}
           className="mw-whiteboard-elements-toggle absolute bottom-5 right-4 z-[50]"
         >
@@ -4765,7 +5069,7 @@ export function Whiteboard({
               )}
             </button>
           </Tooltip>
-        </div>
+        </div>}
 
         <WhiteboardElementsPanel
           id={elementsPanelId}
@@ -5023,7 +5327,7 @@ export function Whiteboard({
                       <button
                         key={opt.type}
                         type="button"
-                        onClick={() => handleAddShape(opt.type)}
+                        onClick={() => armPlacement({ kind: 'shape', shape: opt.type })}
                         className={`group flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border p-3 transition-colors hover:border-indigo-500/60 ${themePreset.subSurfaceClass} ${themePreset.hoverClass}`}
                       >
                         <span className="text-indigo-500 transition-transform duration-150 group-hover:scale-110">
@@ -5094,7 +5398,17 @@ export function Whiteboard({
           )}
         </AnimatePresence>
 
-        <WhiteboardBottomDock
+        {placement && canEdit && !activePopover && (
+          <div
+            onPointerDown={(event) => event.stopPropagation()}
+            className={`absolute bottom-20 left-1/2 z-[52] flex w-max max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-xl border px-3 py-2 text-xs ${themePreset.islandClass}`}
+          >
+            <span role="status">Click the canvas to place {placement.kind === 'sticky' ? 'a sticky note' : placement.kind === 'text' ? 'text' : 'the shape'}</span>
+            <button type="button" onClick={() => setPlacement(null)} className={`rounded-md px-2 py-1 ${themePreset.hoverClass}`}>Cancel</button>
+          </div>
+        )}
+
+        {!isPresenting && <WhiteboardBottomDock
           canEdit={canEdit}
           isConnectorPending={pendingConnector !== null}
           tool={tool}
@@ -5106,17 +5420,20 @@ export function Whiteboard({
           canvasTooltipTone={canvasTooltipTone}
           pencilColor={pencilColor}
           pencilWidth={pencilWidth}
-          onSelectTool={setTool}
+          onSelectTool={(next) => {
+            setPlacement(null);
+            setTool(next);
+          }}
           onSetActivePopover={setActivePopover}
-          onAddText={handleAddText}
-          onAddSticky={handleAddSticky}
+          onAddText={() => armPlacement({ kind: 'text' })}
+          onAddSticky={() => armPlacement({ kind: 'sticky' })}
           onOpenImagePopover={handleOpenImagePopover}
           onOpenBrowserPopover={handleOpenBrowserPopover}
           onOpenYoutubePopover={handleOpenYoutubePopover}
           onToggleMorePopover={handleToggleMorePopover}
           onSetPencilColor={setPencilColor}
           onSetPencilWidth={setPencilWidth}
-        />
+        />}
       </div>
 
     </div>
